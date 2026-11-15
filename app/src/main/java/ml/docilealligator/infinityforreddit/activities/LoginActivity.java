@@ -269,7 +269,7 @@ public class LoginActivity extends BaseActivity {
                                                         if (parseFailed) {
                                                             Toast.makeText(LoginActivity.this, R.string.parse_user_info_error, Toast.LENGTH_SHORT).show();
                                                         } else {
-                                                            Toast.makeText(LoginActivity.this, R.string.cannot_fetch_user_info, Toast.LENGTH_SHORT).show();
+                                                            Toast.makeText(LoginActivity.this, LoginActivity.this.getString(R.string.cannot_fetch_user_info) + (APIUtils.mod69LastLoginError != null ? "\n" + APIUtils.mod69LastLoginError : ""), Toast.LENGTH_LONG).show();
                                                         }
 
                                                         finish();

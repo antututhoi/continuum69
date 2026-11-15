@@ -140,9 +140,11 @@ class AppAuthLoginViewModel(
             return true
         } catch (e: IOException) {
             e.printStackTrace()
+            APIUtils.mod69LastLoginError = APIUtils.mod69Describe(null, e)
             _errorMessageId.value = R.string.cannot_fetch_user_info
         } catch (e: HttpException) {
             e.printStackTrace()
+            APIUtils.mod69LastLoginError = APIUtils.mod69Describe(null, e)
             _errorMessageId.value = R.string.cannot_fetch_user_info
         } catch (e: JSONException) {
             e.printStackTrace()

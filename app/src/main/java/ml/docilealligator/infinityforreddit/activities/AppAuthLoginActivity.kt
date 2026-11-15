@@ -204,6 +204,16 @@ class AppAuthLoginActivity : BaseActivity() {
                                 it,
                                 textAlign = TextAlign.Center
                             )
+
+                            // 69 mod: Reddit's real answer, so the cause can be seen
+                            if (it == R.string.cannot_fetch_user_info) {
+                                APIUtils.mod69LastLoginError?.let { detail ->
+                                    PrimaryText(
+                                        detail,
+                                        textAlign = TextAlign.Center
+                                    )
+                                }
+                            }
                         }
 
                         Spacer(modifier = Modifier.weight(1f))

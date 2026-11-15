@@ -43,12 +43,14 @@ public class FetchMyInfo {
                         }
                     });
                 } else {
+                    APIUtils.mod69LastLoginError = APIUtils.mod69Describe(response, null);
                     fetchMyInfoListener.onFetchMyInfoFailed(false);
                 }
             }
 
             @Override
             public void onFailure(@NonNull Call<String> call, @NonNull Throwable throwable) {
+                APIUtils.mod69LastLoginError = APIUtils.mod69Describe(null, throwable);
                 fetchMyInfoListener.onFetchMyInfoFailed(false);
             }
         });

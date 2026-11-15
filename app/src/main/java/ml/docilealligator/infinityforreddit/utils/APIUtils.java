@@ -68,6 +68,31 @@ public class APIUtils {
     public static String ANONYMOUS_USER_AGENT = "org.quantumbadger.redreader/1.25.2";
     public static final String DEFAULT_USER_AGENT = "org.quantumbadger.redreader/1.25.2";
     public static String USER_AGENT = DEFAULT_USER_AGENT;
+    // 69 mod: app name sent with your own Client ID (Reddit wants "platform:app id:version")
+    public static final String MOD69_USER_AGENT = "android:org.cygnusx1.continuum.mod69:v8.3.3.9.3 (Continuum fork)";
+
+    // 69 mod: Reddit's real answer when "Cannot fetch user info" happens, shown under the error
+    @Nullable
+    public static volatile String mod69LastLoginError;
+
+    public static String mod69Describe(@Nullable retrofit2.Response<?> response, @Nullable Throwable throwable) {
+        if (response != null) {
+            String body = "";
+            try {
+                okhttp3.ResponseBody errorBody = response.errorBody();
+                if (errorBody != null) {
+                    body = errorBody.string().replaceAll("<[^>]*>", " ").replaceAll("\\s+", " ").trim();
+                    if (body.length() > 160) body = body.substring(0, 160) + "…";
+                }
+            } catch (Exception ignored) {
+            }
+            return "Reddit answered " + response.code() + (body.isEmpty() ? "" : ": " + body);
+        }
+        if (throwable instanceof retrofit2.HttpException) {
+            return mod69Describe(((retrofit2.HttpException) throwable).response(), null);
+        }
+        return throwable == null ? "no answer" : throwable.getClass().getSimpleName() + ": " + throwable.getMessage();
+    }
     public static final String USERNAME_KEY = "username";
 
     public static final String GRANT_TYPE_KEY = "grant_type";
@@ -169,8 +194,13 @@ public class APIUtils {
             return DEFAULT_USER_AGENT;
         }
         String userAgent = sharedPreferences.getString(SharedPreferencesUtils.USER_AGENT_PREF_KEY, DEFAULT_USER_AGENT);
-        if (userAgent == null || userAgent.isEmpty()) {
-            return DEFAULT_USER_AGENT;
+        // 69 mod: with your own Client ID, Reddit blocks requests that still claim to be RedReader
+        // (its network security checks the app name against the key). Send our own name instead.
+        String clientId = sharedPreferences.getString(SharedPreferencesUtils.CLIENT_ID_PREF_KEY, null);
+        boolean ownClientId = clientId != null && !clientId.isEmpty()
+                && !clientId.equals(context.getString(R.string.default_client_id));
+        if (userAgent == null || userAgent.isEmpty() || (ownClientId && userAgent.equals(DEFAULT_USER_AGENT))) {
+            return ownClientId ? MOD69_USER_AGENT : DEFAULT_USER_AGENT;
         }
         return userAgent;
     }

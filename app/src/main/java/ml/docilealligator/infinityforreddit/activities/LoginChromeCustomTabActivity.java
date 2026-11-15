@@ -232,7 +232,7 @@ public class LoginChromeCustomTabActivity extends BaseActivity {
                                 if (parseFailed) {
                                     Toast.makeText(LoginChromeCustomTabActivity.this, R.string.parse_user_info_error, Toast.LENGTH_SHORT).show();
                                 } else {
-                                    Toast.makeText(LoginChromeCustomTabActivity.this, R.string.cannot_fetch_user_info, Toast.LENGTH_SHORT).show();
+                                    Toast.makeText(LoginChromeCustomTabActivity.this, LoginChromeCustomTabActivity.this.getString(R.string.cannot_fetch_user_info) + (APIUtils.mod69LastLoginError != null ? "\n" + APIUtils.mod69LastLoginError : ""), Toast.LENGTH_LONG).show();
                                 }
 
                                 finish();
