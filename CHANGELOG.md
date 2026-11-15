@@ -2,6 +2,61 @@
 
 ---
 
+8.3.3.9.3 / 2026-11-13
+=============
+Note v8a is the 64-bit build, and should be considered the default choice.
+
+Restarted the app on Enable Overrides toggle to fix redirect_uri login errors
+
+8.3.3.9.2 / 2026-11-3
+============
+Note v8a is the 64-bit build, and should be considered the default choice.
+
+* Implemented [Enhancement] Show existing subreddits as selected (or hide them) when editing a multireddit to prevent duplicates #483
+* Fixed [BUG] Disabled Main Tabs still allowing invisible Navigation when swiped. #482
+* Fixed Incorrect handling of parentheses in links #480
+
+8.3.3.9.1 / 2026-11-2
+============
+Note v8a is the 64-bit build, and should be considered the default choice.
+
+* Fixed [BUG] Random Subreddit and Random NSFW Subreddit not working #479
+* Fixed logged-in History and Local Saved posts failing on blocked /api/info
+* Fixed History stopping early when a read post could not be fetched
+* Fixed Local Saved comments by storing each comment's post id
+* Converted Use Old Load More Comments Method into global Use /api/info the Old Way
+* Greyed out Use /api/info the Old Way unless Enable Overrides is enabled
+
+# Notes
+The `Settings > Interface > Comment > Use Old Load More Comments Method` per-account setting became the `Settings > API Keys > Use /api/info the Old Way` global setting.
+
+8.3.3.9 / 2026-11-2
+============
+Note v8a is the 64-bit build, and should be considered the default choice.
+
+* Implemented allow automatic bullet pointing #447
+* Enabled gallery grids by default
+* Changed gallery grids to use a 1x2 or 2x2 grid, with +X on the fourth cell
+* Fixed low-res and stuck feed images, sharper galleries on wide screens
+
+# Notes
+Gallery grids with five or more images get a +X marker on the fourth image. If the you press the fourth image you get taken to the fourth image.
+
+8.3.3.8 / 2026-10-31
+=============
+Note v8a is the 64-bit build, and should be considered the default choice.
+
+* Added Anonymous comment saving
+* Fixed Saved posts for Anonymous
+
+8.3.3.7 / 2026-10-31
+=============
+Note v8a is the 64-bit build, and should be considered the default choice.
+
+* Load more comments fails with 403 "blocked by network security" #475
+* Fixed Issues with using Top Day/Week in multireddit #469
+* Fixed OAuth login CSRF via hardcoded state in exported deep-link redirect handler
+
 8.3.3.6 / 2026-10-21
 =============
 Note v8a is the 64-bit build, and should be considered the default choice.

@@ -955,6 +955,9 @@
     <string name="redirect_uri_pref_key" translatable="false">redirect_uri_pref_key</string>
     <string name="settings_redirect_uri_title">Redirect URI</string>
     <string name="tap_to_set_redirect_uri">Tap to set custom Redirect URI</string>
+    <string name="use_old_api_info_pref_key" translatable="false">use_old_api_info_pref_key</string>
+    <string name="settings_use_old_api_info_title">Use /api/info the Old Way</string>
+    <string name="settings_use_old_api_info_summary">Uses far fewer requests, but Load More Comments, History, Local Saved and random subreddits fail if Reddit blocks it for you</string>
     <string name="default_redirect_uri" translatable="false">redreader://rr_oauth_redir</string>
 
     <string name="settings_hide_fab_in_post_details">Hide Floating Action Button</string>
@@ -971,6 +974,7 @@
     <string name="larger_swipe_area">Large</string>
     <string name="very_larger_swipe_area">Very Large</string>
     <string name="settings_show_gallery_media_as_grid">Show Gallery Media as a Grid When Available</string>
+    <string name="gallery_grid_more_images">+%1$d</string>
     <string name="settings_show_post_and_comment_toolbar_items_based_on_available_space_title">Show Toolbar Items Based on Available Space</string>
     <string name="settings_show_post_and_comment_toolbar_items_based_on_available_space_summary">Automatically show or hide toolbar items as available space changes.</string>
 

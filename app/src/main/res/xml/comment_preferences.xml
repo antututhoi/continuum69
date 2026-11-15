@@ -77,4 +77,5 @@
         app:title="@string/settings_embedded_media_type_title"
         app:useSimpleSummaryProvider="true" />
 
+
 </PreferenceScreen>

@@ -283,6 +283,9 @@ public class PostRecyclerViewAdapter extends PagingDataAdapter<Post, RecyclerVie
     private float mScale;
     private int mCompactThumbnailSizeDp;
     private int mCompactThumbnailBoxSizePx;
+    // The inset the gallery grid's item decoration takes from each cell, for working out the cells'
+    // boxes before layout. Half the decoration's offset, as PostGalleryGridLayoutItemDecoration halves it.
+    private int mGalleryGridCellInsetPx;
     private boolean mDisplaySubredditName;
     private boolean mVoteButtonsOnTheRight;
     private boolean mNeedBlurNsfw;
@@ -333,6 +336,12 @@ public class PostRecyclerViewAdapter extends PagingDataAdapter<Post, RecyclerVie
     private RecyclerView.RecycledViewPool mGalleryRecycledViewPool;
     private MultiPlayPlayerSelector multiPlayPlayerSelector;
     private int itemWidth;
+    // The same column in pixels, as laid out. Not itemWidth times the density: that is rounded to
+    // a whole dp, and a box a pixel off the view's is a decode at the wrong size.
+    private int itemWidthPx;
+    // Whether the feed is in more than one column, where its decoration cancels Card Layout 3's own
+    // margins (PostFragmentBase.StaggeredGridLayoutManagerItemOffsetDecoration).
+    private boolean multiColumn;
 
     // postHistorySharedPreferences will be null when being used in HistoryPostFragment.
     public PostRecyclerViewAdapter(BaseActivity activity, PostFragmentBase fragment, RedditDataRoomDatabase redditDataRoomDatabase,
@@ -422,7 +431,7 @@ public class PostRecyclerViewAdapter extends PagingDataAdapter<Post, RecyclerVie
             mFixedHeightPreviewInCard = sharedPreferences.getBoolean(SharedPreferencesUtils.FIXED_HEIGHT_PREVIEW_IN_CARD, false);
             mHideTextPostContent = sharedPreferences.getBoolean(SharedPreferencesUtils.HIDE_TEXT_POST_CONTENT, false);
             mEasierToWatchInFullScreen = sharedPreferences.getBoolean(SharedPreferencesUtils.EASIER_TO_WATCH_IN_FULL_SCREEN, false);
-            mShowGalleryMediaAsGrid = sharedPreferences.getBoolean(SharedPreferencesUtils.SHOW_GALLERY_MEDIA_AS_GRID, false);
+            mShowGalleryMediaAsGrid = sharedPreferences.getBoolean(SharedPreferencesUtils.SHOW_GALLERY_MEDIA_AS_GRID, true);
             mShowToolbarItemsBasedOnSpace = sharedPreferences.getBoolean(SharedPreferencesUtils.SHOW_POST_AND_COMMENT_TOOLBAR_ITEMS_BASED_ON_SPACE, false);
             mDataSavingModeDefaultResolution = SharedPreferencesUtils.getInt(mSharedPreferences, SharedPreferencesUtils.REDDIT_VIDEO_DEFAULT_RESOLUTION, "360");
             mNonDataSavingModeDefaultResolution = SharedPreferencesUtils.getInt(mSharedPreferences, SharedPreferencesUtils.REDDIT_VIDEO_DEFAULT_RESOLUTION_NO_DATA_SAVING, "0");
@@ -477,6 +486,7 @@ public class PostRecyclerViewAdapter extends PagingDataAdapter<Post, RecyclerVie
                     SharedPreferencesUtils.POST_COMPACT_THUMBNAIL_SIZE,
                     SharedPreferencesUtils.POST_COMPACT_THUMBNAIL_SIZE_DEFAULT_VALUE);
             mCompactThumbnailBoxSizePx = Math.round(mCompactThumbnailSizeDp * mScale);
+            mGalleryGridCellInsetPx = resources.getDimensionPixelSize(R.dimen.staggeredLayoutManagerItemOffset) / 2;
             mGlide = Glide.with(mActivity);
             mMaxResolution = SharedPreferencesUtils.getInt(mSharedPreferences, SharedPreferencesUtils.POST_FEED_MAX_RESOLUTION, "5000000");
             mSaveMemoryCenterInsideDownsampleStrategy = new SaveMemoryCenterInisdeDownsampleStrategy(mMaxResolution);
@@ -1200,9 +1210,11 @@ public class PostRecyclerViewAdapter extends PagingDataAdapter<Post, RecyclerVie
                     if (preview == null) {
                         showNoPreviewPlaceholder(toroPlayer.previewImageView);
                     } else {
-                        mGlide.load(preview.getPreviewUrl())
-                                .centerInside()
-                                .downsample(mSaveMemoryCenterInsideDownsampleStrategy)
+                        // The with-preview card's request, at the box this card measures to: sized
+                        // by the view instead, a recycled card decoded the still into the shape the
+                        // previous video left on it. The same request lets the preloader warm it.
+                        // Never blurred: a video that would be is not given an autoplay card.
+                        cardPreviewRequest(preview, false, false)
                                 .listener(toroPlayer.previewRequestListener)
                                 .into(toroPlayer.previewImageView);
                     }
@@ -1381,19 +1393,23 @@ public class PostRecyclerViewAdapter extends PagingDataAdapter<Post, RecyclerVie
                             }
                         }
                         Post.Preview preview = getSuitablePreviewWithThumbnailFallback(post.getPreviews(), post.getThumbnailUrl());
-                        if (preview != null) {
-                            if (mFixedHeightPreviewInCard || (preview.getPreviewWidth() <= 0 || preview.getPreviewHeight() <= 0)) {
-                                ((PostBaseGalleryTypeViewHolder) holder).adapter.setMaxPreviewHeight(getMaxPreviewHeight());
-                            ((PostBaseGalleryTypeViewHolder) holder).adapter.setRatio(SQUARE_PREVIEW_RATIO);
-                            } else {
-                                ((PostBaseGalleryTypeViewHolder) holder).adapter.setMaxPreviewHeight(0);
-                                ((PostBaseGalleryTypeViewHolder) holder).adapter.setRatio((float) preview.getPreviewHeight() / preview.getPreviewWidth());
-                            }
-                        } else {
+                        // The tile adapter crops a square to fill it, and tells the two apart by
+                        // the height cap, which only the square gets.
+                        if (preview == null || galleryTileIsSquare(preview)) {
                             ((PostBaseGalleryTypeViewHolder) holder).adapter.setMaxPreviewHeight(getMaxPreviewHeight());
                             ((PostBaseGalleryTypeViewHolder) holder).adapter.setRatio(SQUARE_PREVIEW_RATIO);
+                        } else {
+                            ((PostBaseGalleryTypeViewHolder) holder).adapter.setMaxPreviewHeight(0);
+                            ((PostBaseGalleryTypeViewHolder) holder).adapter.setRatio((float) preview.getPreviewHeight() / preview.getPreviewWidth());
                         }
-                        boolean blurGallery = (post.isNSFW() && mNeedBlurNsfw && !(mDoNotBlurNsfwInNsfwSubreddits && mFragment != null && mFragment.getIsNsfwSubreddit())) || (post.isSpoiler() && mNeedBlurSpoiler && !Mod69PostActions.isRevealed(post));
+                        // The box every tile decodes to, from the column rather than from the view,
+                        // so a recycled tile cannot decode to the shape the last post left on it and
+                        // the preloader can warm the page this card opens on at the same size.
+                        int tileWidth = mShowGalleryMediaAsGrid ? 0 : cardPreviewWidthPx();
+                        ((PostBaseGalleryTypeViewHolder) holder).adapter.setTileSize(
+                                tileWidth, galleryTileHeightPx(preview, tileWidth));
+                        ((PostBaseGalleryTypeViewHolder) holder).adapter.setDataSavingMode(mDataSavingMode);
+                        boolean blurGallery = shouldBlurGallery(post);
                         ((PostBaseGalleryTypeViewHolder) holder).adapter.setBlurImage(blurGallery);
                         ((PostBaseGalleryTypeViewHolder) holder).adapter.setAutoplayGif(shouldAutoplayGalleryGif(post, blurGallery));
                         ((PostBaseGalleryTypeViewHolder) holder).adapter.setGalleryImages(post.getGallery());
@@ -1408,16 +1424,9 @@ public class PostRecyclerViewAdapter extends PagingDataAdapter<Post, RecyclerVie
                             ((PostBaseGalleryTypeViewHolder) holder).galleryRecyclerView.setLayoutManager(layoutManager);
                         }
 
-                        int spanCount = gallerySize == 2 || gallerySize == 4 ? 2 : 3;
-                        ((GridLayoutManager) layoutManager).setSpanCount(spanCount);
-                        if (((PostBaseGalleryTypeViewHolder) holder).galleryRecyclerView.getItemDecorationCount() > 0) {
-                            RecyclerView.ItemDecoration itemDecoration = ((PostBaseGalleryTypeViewHolder) holder).galleryRecyclerView.getItemDecorationAt(0);
-                            if (itemDecoration instanceof PostGalleryGridLayoutItemDecoration) {
-                                ((PostGalleryGridLayoutItemDecoration) itemDecoration).setSpanCount(spanCount);
-                            }
-                        }
+                        applyGalleryGridShape((PostBaseGalleryTypeViewHolder) holder, gallerySize);
 
-                        int padding = (int) (8 * mScale);
+                        int padding = galleryGridPaddingPx();
                         ((PostBaseGalleryTypeViewHolder) holder).galleryRecyclerView.setPadding(
                                 0, (holder instanceof PostGalleryTypeViewHolder) ? 0 : padding,
                                 padding, (holder instanceof PostGalleryTypeViewHolder) ? 0 : padding);
@@ -1859,7 +1868,10 @@ public class PostRecyclerViewAdapter extends PagingDataAdapter<Post, RecyclerVie
                         ((PostGalleryBaseGalleryTypeViewHolder) holder).adapter.setMaxPreviewHeight(getMaxPreviewHeight());
                             ((PostGalleryBaseGalleryTypeViewHolder) holder).adapter.setRatio(SQUARE_PREVIEW_RATIO);
                     }
-                    boolean blurGallery = (post.isNSFW() && mNeedBlurNsfw && !(mDoNotBlurNsfwInNsfwSubreddits && mFragment != null && mFragment.getIsNsfwSubreddit())) || (post.isSpoiler() && mNeedBlurSpoiler && !Mod69PostActions.isRevealed(post));
+                    // No tile box: this layout's columns are only measured once laid out, so the
+                    // tiles size themselves from their views.
+                    ((PostGalleryBaseGalleryTypeViewHolder) holder).adapter.setDataSavingMode(mDataSavingMode);
+                    boolean blurGallery = shouldBlurGallery(post);
                     ((PostGalleryBaseGalleryTypeViewHolder) holder).adapter.setBlurImage(blurGallery);
                     ((PostGalleryBaseGalleryTypeViewHolder) holder).adapter.setAutoplayGif(shouldAutoplayGalleryGif(post, blurGallery));
                     ((PostGalleryBaseGalleryTypeViewHolder) holder).adapter.setGalleryImages(post.getGallery());
@@ -2019,6 +2031,10 @@ public class PostRecyclerViewAdapter extends PagingDataAdapter<Post, RecyclerVie
                     // another post while the page is still being read.
                     if (holder.fetchAlbumCancellable == cancellable) {
                         holder.fetchAlbumCancellable = null;
+                        // The grid was shaped for the single cover tile the card was seeded with.
+                        if (mShowGalleryMediaAsGrid) {
+                            applyGalleryGridShape(holder, post.getGallery().size());
+                        }
                         holder.adapter.setGalleryImages(post.getGallery());
                         // The page the user is on, not page one. The seeded card held a single
                         // tile, so a resume that reopened on image nine put the carousel back at
@@ -2414,14 +2430,21 @@ public class PostRecyclerViewAdapter extends PagingDataAdapter<Post, RecyclerVie
      * measure to. One builder for the row's own load and for the preload that warms it; Glide keys
      * its memory cache on url, size and transformation, so anything that differs between the two
      * costs a second decode and leaves the pop-in in place.
+     *
+     * @param crop whether the card centre-crops the picture to a square; see
+     *             {@link #cardPreviewCrops}
      */
-    private RequestBuilder<Drawable> cardPreviewRequest(Post.Preview preview, boolean blurImage) {
+    private RequestBuilder<Drawable> cardPreviewRequest(Post.Preview preview, boolean blurImage, boolean crop) {
         int width = cardPreviewWidthPx();
         int height = PostCardPreviewStyle.previewHeightPx(preview, mFixedHeightPreviewInCard,
                 getMaxPreviewHeight(), width);
         RequestBuilder<Drawable> builder = mGlide.load(preview.getPreviewUrl());
         if (blurImage) {
             builder = builder.apply(RequestOptions.bitmapTransform(new BlurTransformation(50, 10)));
+        } else if (crop) {
+            // Decoded to cover the square and cut to it, so the card's centre crop is 1:1 rather
+            // than an enlargement of a picture fitted inside it.
+            builder = builder.centerCrop().downsample(mSaveMemoryCenterInsideDownsampleStrategy.filling());
         } else {
             builder = builder.centerInside().downsample(mSaveMemoryCenterInsideDownsampleStrategy);
         }
@@ -2433,17 +2456,27 @@ public class PostRecyclerViewAdapter extends PagingDataAdapter<Post, RecyclerVie
     /**
      * Width in pixels of the image a with-preview card draws.
      *
-     * {@code itemWidth} is the column in dp, which is the whole card in the card-1 layout; cards 2
-     * and 3 inset theirs by 16dp on each side. Zero until the feed has been laid out once, which is
-     * the signal to leave the size to the view.
+     * {@code itemWidthPx} is the item as laid out, which is the whole card in the card-1 layout.
+     * Card 2 draws inside a card with a 16dp margin on each side, resolved to pixels the way a
+     * layout resolves it. Card 3's item is the card itself, inset by those margins too -- except in
+     * a multi-column feed, whose decoration cancels them, leaving the item the card's width. Zero
+     * until the feed has been laid out once, which is the signal to leave the size to the view.
      */
     private int cardPreviewWidthPx() {
-        if (itemWidth <= 0) {
+        if (itemWidthPx <= 0) {
             return 0;
         }
-        int insetDp = (mPostLayout == SharedPreferencesUtils.POST_LAYOUT_CARD_2
-                || mPostLayout == SharedPreferencesUtils.POST_LAYOUT_CARD_3) ? 32 : 0;
-        return Math.max(0, Math.round((itemWidth - insetDp) * mScale));
+        boolean inset = mPostLayout == SharedPreferencesUtils.POST_LAYOUT_CARD_2
+                || (mPostLayout == SharedPreferencesUtils.POST_LAYOUT_CARD_3 && !multiColumn);
+        return Math.max(0, itemWidthPx - (inset ? 2 * Math.round(16 * mScale) : 0));
+    }
+
+    /**
+     * Whether a with-preview card centre-crops {@code post}'s {@code preview} to its square, which
+     * decides how the picture is decoded. A video card's still is fitted, never cropped.
+     */
+    private boolean cardPreviewCrops(Post post, Post.Preview preview) {
+        return PostCardPreviewStyle.cropsSquare(preview, post, mFixedHeightPreviewInCard, mAutoplay);
     }
 
     /**
@@ -2535,7 +2568,7 @@ public class PostRecyclerViewAdapter extends PagingDataAdapter<Post, RecyclerVie
                 // warming this row ahead of the scroll asks Glide for the same box and the bitmap
                 // it decoded is the one this load finds in the memory cache.
                 RequestBuilder<Drawable> imageRequestBuilder =
-                        cardPreviewRequest(preview, blurImage)
+                        cardPreviewRequest(preview, blurImage, cardPreviewCrops(post, preview))
                                 .listener(((PostWithPreviewTypeViewHolder) holder).glideRequestListener);
                 imageRequestBuilder.into(((PostWithPreviewTypeViewHolder) holder).imageView);
                 if (post.getPostType() == Post.GIF_TYPE) {
@@ -2672,16 +2705,31 @@ public class PostRecyclerViewAdapter extends PagingDataAdapter<Post, RecyclerVie
 
 
     /**
-     * The request and box that warming [post]'s row would need, or null when that row draws no
+     * The requests and boxes that warming [post]'s row would need, empty when that row draws no
      * picture this preloader can get ahead of.
      *
      * Covers both families, because the pop-in is the same on either: a compact row's square
-     * thumbnail, and a card's full-width preview. Everything comes from the builders the rows
-     * themselves use, which is what makes the warmed bitmap the one they find.
+     * thumbnail, and a card's full-width picture -- its preview, a video card's still, the gallery
+     * tile the card opens on, or every cell of its gallery grid. Everything comes from the builders
+     * the rows themselves use, which is what makes the warmed bitmap the one they find.
      */
-    @Nullable
-    public PreloadRequest previewPreloadRequest(Post post) {
+    public List<PreloadRequest> previewPreloadRequests(Post post) {
         int viewType = viewTypeFor(post);
+        if (viewType == VIEW_TYPE_POST_CARD_GALLERY_TYPE
+                || viewType == VIEW_TYPE_POST_CARD_2_GALLERY_TYPE
+                || viewType == VIEW_TYPE_POST_CARD_3_GALLERY_TYPE) {
+            return mShowGalleryMediaAsGrid ? galleryGridPreloadRequests(post) : asList(galleryPreloadRequest(post));
+        }
+        return asList(previewPreloadRequest(post, viewType));
+    }
+
+    private static List<PreloadRequest> asList(@Nullable PreloadRequest request) {
+        return request == null ? Collections.emptyList() : Collections.singletonList(request);
+    }
+
+    // previewPreloadRequests for every row but a gallery card's.
+    @Nullable
+    private PreloadRequest previewPreloadRequest(Post post, int viewType) {
         if (viewType == VIEW_TYPE_POST_COMPACT || viewType == VIEW_TYPE_POST_COMPACT_2
                 || viewType == VIEW_TYPE_POST_CARD_2_COMPACT_LINK) {
             if (!showsCompactThumbnailBox(post) || !postHasPreviews(post)) {
@@ -2692,7 +2740,14 @@ public class PostRecyclerViewAdapter extends PagingDataAdapter<Post, RecyclerVie
                     : new PreloadRequest(request, mCompactThumbnailBoxSizePx, mCompactThumbnailBoxSizePx);
         }
 
-        if (viewType != VIEW_TYPE_POST_CARD_WITH_PREVIEW_TYPE
+        boolean videoAutoplayType = viewType == VIEW_TYPE_POST_CARD_VIDEO_AUTOPLAY_TYPE
+                || viewType == VIEW_TYPE_POST_CARD_2_VIDEO_AUTOPLAY_TYPE
+                || viewType == VIEW_TYPE_POST_CARD_3_VIDEO_AUTOPLAY_TYPE;
+        // Data saving builds a with-preview card for the autoplay type (onCreateViewHolder), so
+        // only without it is the row a video card drawing its unblurred still.
+        boolean videoStill = videoAutoplayType && !mDataSavingMode;
+        if (!videoAutoplayType
+                && viewType != VIEW_TYPE_POST_CARD_WITH_PREVIEW_TYPE
                 && viewType != VIEW_TYPE_POST_CARD_2_WITH_PREVIEW_TYPE
                 && viewType != VIEW_TYPE_POST_CARD_3_WITH_PREVIEW_TYPE) {
             return null;
@@ -2716,7 +2771,148 @@ public class PostRecyclerViewAdapter extends PagingDataAdapter<Post, RecyclerVie
             // either and a preload could only miss.
             return null;
         }
-        return new PreloadRequest(cardPreviewRequest(preview, shouldBlurPreview(post)), width, height);
+        return new PreloadRequest(
+                cardPreviewRequest(preview, !videoStill && shouldBlurPreview(post),
+                        !videoStill && cardPreviewCrops(post, preview)), width, height);
+    }
+
+    /**
+     * The page a gallery card opens on, warmed at the tile's box through the tile's own builder,
+     * so the card arrives with its picture in place. The page after it is the tile adapter's to
+     * warm once the card is bound.
+     */
+    @Nullable
+    private PreloadRequest galleryPreloadRequest(Post post) {
+        ArrayList<Post.Gallery> gallery = post.getGallery();
+        if ((mDataSavingMode && mDisableImagePreview) || gallery == null || gallery.isEmpty()) {
+            return null;
+        }
+        Post.Preview preview = getSuitablePreviewWithThumbnailFallback(post.getPreviews(), post.getThumbnailUrl());
+        int width = cardPreviewWidthPx();
+        int height = galleryTileHeightPx(preview, width);
+        if (width <= 0 || height <= 0) {
+            return null;
+        }
+        int page = Math.max(0, Math.min(post.getGalleryPageIndex(), gallery.size() - 1));
+        String still = GalleryTileStill.url(gallery.get(page), width,
+                mSaveMemoryCenterInsideDownsampleStrategy.getThreshold(), mDataSavingMode);
+        if (still == null) {
+            // Nothing but the animation, which is loaded only once autoplay settles on the tile.
+            return null;
+        }
+        return new PreloadRequest(PostGalleryTypeImageRecyclerViewAdapter.tileRequest(mGlide, still,
+                false, shouldBlurGallery(post), preview == null || galleryTileIsSquare(preview),
+                mSaveMemoryCenterInsideDownsampleStrategy, width, height),
+                width, height);
+    }
+
+    /**
+     * Every cell of a gallery card's grid, warmed at its box through the cell's own builder: the
+     * grid shows them all at once, so the card arrives with none of them blank.
+     */
+    private List<PreloadRequest> galleryGridPreloadRequests(Post post) {
+        ArrayList<Post.Gallery> gallery = post.getGallery();
+        if ((mDataSavingMode && mDisableImagePreview) || gallery == null || gallery.isEmpty()) {
+            return Collections.emptyList();
+        }
+        int space = galleryGridSpacePx();
+        int spanCount = galleryGridSpanCount(gallery.size());
+        boolean blur = shouldBlurGallery(post);
+        int cells = galleryGridCellCount(gallery.size());
+        List<PreloadRequest> requests = new ArrayList<>(cells);
+        for (int i = 0; i < cells; i++) {
+            int cell = GalleryGridCell.widthPx(space, spanCount, i % spanCount, mGalleryGridCellInsetPx);
+            // The cell's own choice of still (PostGalleryTypeImageRecyclerViewAdapter.loadImage).
+            String still = GalleryTileStill.url(gallery.get(i), 0,
+                    mSaveMemoryCenterInsideDownsampleStrategy.getThreshold(), mDataSavingMode);
+            if (cell <= 0 || still == null) {
+                continue;
+            }
+            requests.add(new PreloadRequest(PostGalleryTypeImageRecyclerViewAdapter.gridCellRequest(
+                    mGlide, still, false, blur, mSaveMemoryCenterInsideDownsampleStrategy, cell), cell, cell));
+        }
+        return requests;
+    }
+
+    /**
+     * Shapes a gallery card's grid for {@code gallerySize} images: its columns, which the item
+     * decoration has to agree with, how many cells are bound while the card is prefetched off screen
+     * (all of them, rather than the two a nested list is given by default), and the cells' boxes,
+     * known before layout so each decodes off screen and finds what the preloader warmed. On every
+     * bind, and again when an image-host album arrives after the card was bound with its cover.
+     */
+    private void applyGalleryGridShape(PostBaseGalleryTypeViewHolder holder, int gallerySize) {
+        RecyclerView.LayoutManager layoutManager = holder.galleryRecyclerView.getLayoutManager();
+        if (!(layoutManager instanceof GridLayoutManager)) {
+            return;
+        }
+        int spanCount = galleryGridSpanCount(gallerySize);
+        ((GridLayoutManager) layoutManager).setSpanCount(spanCount);
+        ((GridLayoutManager) layoutManager).setInitialPrefetchItemCount(galleryGridCellCount(gallerySize));
+        if (holder.galleryRecyclerView.getItemDecorationCount() > 0) {
+            RecyclerView.ItemDecoration itemDecoration = holder.galleryRecyclerView.getItemDecorationAt(0);
+            if (itemDecoration instanceof PostGalleryGridLayoutItemDecoration) {
+                ((PostGalleryGridLayoutItemDecoration) itemDecoration).setSpanCount(spanCount);
+            }
+        }
+        holder.adapter.setGridGeometry(galleryGridSpacePx(), spanCount, mGalleryGridCellInsetPx);
+    }
+
+    // Columns of a gallery card's grid (GalleryGridCell.spanCount).
+    private static int galleryGridSpanCount(int gallerySize) {
+        return GalleryGridCell.spanCount(gallerySize);
+    }
+
+    // Cells a gallery card's grid shows (GalleryGridCell.cellCount).
+    private static int galleryGridCellCount(int gallerySize) {
+        return GalleryGridCell.cellCount(gallerySize);
+    }
+
+    /**
+     * The width a gallery card's grid divides between its columns: the card's picture width less
+     * the end padding the bind gives the grid, or 0 before the feed has been laid out.
+     */
+    private int galleryGridSpacePx() {
+        int width = cardPreviewWidthPx();
+        return width > 0 ? Math.max(0, width - galleryGridPaddingPx()) : 0;
+    }
+
+    private int galleryGridPaddingPx() {
+        return (int) (8 * mScale);
+    }
+
+    /**
+     * Height in pixels of a gallery card's tile {@code widthPx} wide, or 0 when the width is not
+     * known: the shape the bind gives the tile adapter -- the preview's own ratio, or the square
+     * capped at {@link #getMaxPreviewHeight()} under "Fixed Height in Card" or with no usable
+     * preview -- worked out the way {@code AspectRatioGifImageView.onMeasure} will measure it.
+     */
+    private int galleryTileHeightPx(@Nullable Post.Preview preview, int widthPx) {
+        if (widthPx <= 0) {
+            return 0;
+        }
+        if (preview == null) {
+            return Math.min(widthPx, getMaxPreviewHeight());
+        }
+        return PostCardPreviewStyle.previewHeightPx(preview, mFixedHeightPreviewInCard,
+                getMaxPreviewHeight(), widthPx);
+    }
+
+    /**
+     * Whether a gallery card's tiles are the capped square, cropped to fill, rather than the
+     * preview's own shape: "Fixed Height in Card", or a preview with no usable size. A card with no
+     * preview at all is square too.
+     */
+    private boolean galleryTileIsSquare(Post.Preview preview) {
+        return PostCardPreviewStyle.squarePreview(preview, mFixedHeightPreviewInCard);
+    }
+
+    /** Whether a gallery card blurs its tiles, which is part of each tile request's cache key. */
+    private boolean shouldBlurGallery(Post post) {
+        return (post.isNSFW() && mNeedBlurNsfw
+                && !(mDoNotBlurNsfwInNsfwSubreddits && mFragment != null && mFragment.getIsNsfwSubreddit()))
+                // 69 mod: a spoiler the user already revealed stays revealed
+                || (post.isSpoiler() && mNeedBlurSpoiler && !Mod69PostActions.isRevealed(post));
     }
 
     /** A warmable image: the row's own request, and the box the row will decode it to. */
@@ -3720,8 +3916,14 @@ public class PostRecyclerViewAdapter extends PagingDataAdapter<Post, RecyclerVie
         this.canPlayVideo = canPlayVideo;
     }
 
-    public void provideItemWidth(int width) {
-        itemWidth = width;
+    /**
+     * The feed's column in dp, the pixels an item is laid out across within it, and whether there is
+     * more than one column.
+     */
+    public void provideItemWidth(int widthDp, int widthPx, boolean multiColumn) {
+        itemWidth = widthDp;
+        itemWidthPx = widthPx;
+        this.multiColumn = multiColumn;
     }
 
     public abstract class PostViewHolder extends RecyclerView.ViewHolder {

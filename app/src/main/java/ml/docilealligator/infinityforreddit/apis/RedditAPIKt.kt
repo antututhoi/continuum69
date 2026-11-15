@@ -53,6 +53,17 @@ interface RedditAPIKt {
     @GET("comments/{id}.json?raw_json=1")
     suspend fun getPost(@Path("id") id: String): Response<String>
 
+    // The post with as little of its comment tree as Reddit will send: one sampled post came to 61 KB
+    // this way against 365 KB in full.
+    @GET("comments/{id}.json?raw_json=1&limit=1")
+    suspend fun getPostWithMinimalComments(@Path("id") id: String): Response<String>
+
+    @GET("comments/{id}.json?raw_json=1&limit=1")
+    suspend fun getPostWithMinimalCommentsOauth(
+        @Path("id") id: String,
+        @HeaderMap headers: Map<String, String>
+    ): Response<String>
+
     @GET("/comments/{id}/placeholder/{singleCommentId}.json?raw_json=1")
     suspend fun getPostAndCommentsSingleThreadByIdOauth(
         @Path("id") id: String, @Path("singleCommentId") singleCommentId: String,
@@ -94,6 +105,23 @@ interface RedditAPIKt {
         @Field("link_id") linkId: String?,
         @Field("children") children: String?,
         @Field("sort") sort: SortType.Type?,
+        @HeaderMap headers: Map<String, String>
+    ): Response<String>
+
+    @GET("/comments/{id}/placeholder/{commentId}.json?raw_json=1&context=0")
+    suspend fun getFocusedComment(
+        @Path("id") id: String,
+        @Path("commentId") commentId: String,
+        @Query("sort") sortType: SortType.Type?,
+        @Query("limit") limit: Int?
+    ): Response<String>
+
+    @GET("/comments/{id}/placeholder/{commentId}.json?raw_json=1&context=0")
+    suspend fun getFocusedCommentOauth(
+        @Path("id") id: String,
+        @Path("commentId") commentId: String,
+        @Query("sort") sortType: SortType.Type?,
+        @Query("limit") limit: Int?,
         @HeaderMap headers: Map<String, String>
     ): Response<String>
 
@@ -298,15 +326,17 @@ interface RedditAPIKt {
         @Query("t") sortTime: SortType.Time?, @Query("after") after: String?
     ): Response<String>
 
-    @GET("{multipath}?raw_json=1&limit=100")
+    @GET("{multipath}/{sortType}.json?raw_json=1&limit=100")
     suspend fun getMultiRedditPosts(
         @Path(value = "multipath", encoded = true) multiPath: String,
+        @Path("sortType") sortType: SortType.Type,
         @Query("after") after: String?, @Query("t") sortTime: SortType.Time?
     ): Response<String>
 
-    @GET("{multipath}.json?raw_json=1&limit=100")
+    @GET("{multipath}/{sortType}.json?raw_json=1&limit=100")
     suspend fun getMultiRedditPostsOauth(
         @Path(value = "multipath", encoded = true) multiPath: String,
+        @Path("sortType") sortType: SortType.Type,
         @Query("after") after: String?, @Query("t") sortTime: SortType.Time?,
         @HeaderMap headers: Map<String, String>
     ): Response<String>

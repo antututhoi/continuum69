@@ -82,8 +82,8 @@ android {
         minSdk 24
         targetSdk 36
         // 69 mod: every GitHub build gets a higher number, so it installs over the previous one
-        versionCode 231 * 1000 + (System.getenv("GITHUB_RUN_NUMBER") ?: "0").toInteger() % 1000
-        versionName "8.3.3.6-69"
+        versionCode 233 * 1000 + (System.getenv("GITHUB_RUN_NUMBER") ?: "0").toInteger() % 1000
+        versionName "8.3.3.9.3-69"
         testInstrumentationRunner "com.kaspersky.kaspresso.runner.KaspressoRunner"
         // The fallback must be 22 characters (APIKeysPreferenceFragment.CLIENT_ID_LENGTH) and must
         // not be R.string.default_client_id, or the API Keys dialog leaves its OK button disabled
@@ -529,7 +529,6 @@ dependencies {
     def markwonVersion = "4.6.2"
     implementation "io.noties.markwon:core:$markwonVersion"
     implementation "io.noties.markwon:ext-strikethrough:$markwonVersion"
-    implementation "io.noties.markwon:linkify:$markwonVersion"
     implementation "io.noties.markwon:recycler-table:$markwonVersion"
     implementation "io.noties.markwon:simple-ext:$markwonVersion"
     implementation "io.noties.markwon:inline-parser:$markwonVersion"

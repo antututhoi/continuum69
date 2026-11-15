@@ -13,9 +13,11 @@ import ml.docilealligator.infinityforreddit.RedditDataRoomDatabase
 import ml.docilealligator.infinityforreddit.account.Account
 import ml.docilealligator.infinityforreddit.apis.RedditAPIKt
 import ml.docilealligator.infinityforreddit.comment.Comment
+import ml.docilealligator.infinityforreddit.post.AnonymousPostState
 import ml.docilealligator.infinityforreddit.post.LoadingMorePostsStatus
 import ml.docilealligator.infinityforreddit.post.ParsePost
 import ml.docilealligator.infinityforreddit.post.Post
+import ml.docilealligator.infinityforreddit.post.PostLookup
 import ml.docilealligator.infinityforreddit.post.PostType
 import ml.docilealligator.infinityforreddit.postfilter.PostFilter
 import ml.docilealligator.infinityforreddit.readpost.ReadPost
@@ -183,10 +185,10 @@ class ViewPostDetailActivityViewModel(
 
                             PostType.MULTIREDDIT -> response = multiPath?.let {
                                 if (accountName == Account.ANONYMOUS_ACCOUNT) {
-                                    api.getMultiRedditPosts(multiPath, afterKey, sortTime)
+                                    api.getMultiRedditPosts(multiPath, sortType, afterKey, sortTime)
                                 } else {
                                     api.getMultiRedditPostsOauth(
-                                        multiPath, afterKey,
+                                        multiPath, sortType, afterKey,
                                         sortTime, APIUtils.getOAuthHeader(accessToken)
                                     )
                                 }
@@ -214,7 +216,7 @@ class ViewPostDetailActivityViewModel(
 
                         val cursorBeforePage = lastListingCursor
                         val addedPosts =
-                            finalizePosts(response, postFilter, mediaOnly, readPostsList, changePage)
+                            finalizePosts(response, accountName, postFilter, mediaOnly, readPostsList, changePage)
                         barrenPages++
                         // Stop on anything gained, on the end of the listing, on a cursor that did
                         // not move (asking again would re-read the same page), and on the cap. The
@@ -236,31 +238,27 @@ class ViewPostDetailActivityViewModel(
                 val lastItem: Long = posts?.let {
                     if (!it.isEmpty()) {
                         redditDataRoomDatabase.readPostDaoKt()
-                            .getReadPost(it.lastOrNull()?.id ?: "")?.time
+                            .getReadPost(accountName, it.lastOrNull()?.id ?: "", readPostType)?.time
                     } else {
                         0
                     }
                 } ?: 0
                 val readPosts: MutableList<ReadPost> = redditDataRoomDatabase.readPostDaoKt()
                     .getAllReadPosts(accountName, lastItem, readPostType)
-                val ids = StringBuilder()
-                for (readPost in readPosts) {
-                    ids.append("t3_").append(readPost.id).append(",")
-                }
-                if (ids.isNotEmpty()) {
-                    ids.deleteCharAt(ids.length - 1)
-                }
-
                 try {
-                    val response = if (accountName == Account.ANONYMOUS_ACCOUNT) {
-                        oauthRetrofit.create(RedditAPIKt::class.java)
-                            .getInfoOauth(ids.toString(), APIUtils.getOAuthHeader(accessToken))
+                    // Reddit refuses /api/info for some client IDs (issue #476).
+                    val lookup = if (accountName == Account.ANONYMOUS_ACCOUNT) {
+                        PostLookup.forApi(retrofit.create(RedditAPIKt::class.java))
                     } else {
-                        retrofit.create(RedditAPIKt::class.java).getInfo(ids.toString())
+                        PostLookup.forOauthApi(
+                            oauthRetrofit.create(RedditAPIKt::class.java), APIUtils.getOAuthHeader(accessToken),
+                            APIUtils.useOldApiInfo()
+                        )
                     }
+                    val response = lookup.load(readPosts.map { it.id })
 
                     if (response.isSuccessful) {
-                        finalizePosts(response, postFilter, mediaOnly, readPostsList, changePage)
+                        finalizePosts(response, accountName, postFilter, mediaOnly, readPostsList, changePage)
                     } else {
                         _loadMorePostsState.value = LoadMorePostsState(LoadingMorePostsStatus.FAILED)
                     }
@@ -327,13 +325,19 @@ class ViewPostDetailActivityViewModel(
     /** Returns whether this page actually added anything to the swipe list. */
     private suspend fun finalizePosts(
         response: Response<String>,
+        accountName: String,
         postFilter: PostFilter?,
         mediaOnly: Boolean,
         readPostsList: ReadPostsListInterface?,
         changePage: Boolean
     ): Boolean {
         val newPosts = withContext(Dispatchers.Default) {
-            parsePostsSync(response.body(), postFilter, mediaOnly, readPostsList)
+            parsePostsSync(response.body(), postFilter, mediaOnly, readPostsList)?.also {
+                // As the feeds do, so a post swiped to shows the anonymous account's own save.
+                if (accountName == Account.ANONYMOUS_ACCOUNT) {
+                    AnonymousPostState.apply(redditDataRoomDatabase.readPostDao(), accountName, it)
+                }
+            }
         }
         if (newPosts == null) {
             _loadMorePostsState.value = LoadMorePostsState(LoadingMorePostsStatus.NO_MORE_POSTS)

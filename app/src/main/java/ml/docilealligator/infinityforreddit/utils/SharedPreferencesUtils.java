@@ -161,6 +161,9 @@ public class SharedPreferencesUtils {
     public static final String COMMENT_TOOLBAR_HIDDEN = "comment_toolbar_hidden";
     public static final String COMMENT_TOOLBAR_HIDE_ON_CLICK = "comment_toolbar_hide_on_click";
     public static final String FULLY_COLLAPSE_COMMENT = "fully_collapse_comment";
+    // Per account, before it became the global USE_OLD_API_INFO_PREF_KEY; only
+    // OldApiInfoMigration reads it now.
+    public static final String USE_LEGACY_MORE_CHILDREN = "use_legacy_more_children";
     public static final String SHOW_COMMENT_DIVIDER = "show_comment_divider";
     public static final String SHOW_COMMENT_TOP_PADDING = "show_comment_top_padding";
     public static final String SHOW_ABSOLUTE_NUMBER_OF_VOTES = "show_absolute_number_of_votes";
@@ -468,6 +471,8 @@ public class SharedPreferencesUtils {
     public static final String SUBSCRIBE_TO_SUB_WHEN_SCROLLING_THROUGH_POSTS_AFTER_SUB_BROWSING_HISTORY_KEY = "subscribe_to_subs_when_scrolling_through_posts_after_sub_browsing_history";
     public static final String MAIN_PAGE_TABS_SHARED_PREFERENCES_FILE = "ml.docilealligator.infinityforreddit.main_page_tabs";
     public static final String MAIN_PAGE_TAB_COUNT = "_main_page_tab_count";
+    // "Enable Tabs". Named for upstream's "Show Tab Names", which only hid the strip; off here also
+    // leaves the main page a single page (issue #482).
     public static final String MAIN_PAGE_SHOW_TAB_NAMES = "_main_page_show_tab_names";
     public static final String MAIN_PAGE_TAB_1_TITLE = "_main_page_tab_1_title";
     public static final String MAIN_PAGE_TAB_2_TITLE = "_main_page_tab_2_title";
@@ -680,6 +685,8 @@ public class SharedPreferencesUtils {
     public static final String USER_AGENT_PREF_KEY = "user_agent_pref_key";
     public static final String REDIRECT_URI_PREF_KEY = "redirect_uri_pref_key";
     public static final String ENABLE_API_KEY_OVERRIDES_PREF_KEY = "enable_api_key_overrides_pref_key";
+    // On the API Keys screen, so in DEFAULT_PREFERENCES_FILE: read it through APIUtils.useOldApiInfo().
+    public static final String USE_OLD_API_INFO_PREF_KEY = "use_old_api_info_pref_key";
 
     public static final String COOKIE_SHARED_PREFERENCES_FILE = "ml.docilealligator.infinityforreddit.cookie";
 

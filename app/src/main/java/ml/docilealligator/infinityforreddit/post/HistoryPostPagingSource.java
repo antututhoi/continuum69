@@ -18,14 +18,13 @@ import java.util.stream.Collectors;
 import ml.docilealligator.infinityforreddit.RedditDataRoomDatabase;
 import ml.docilealligator.infinityforreddit.RedditError;
 import ml.docilealligator.infinityforreddit.account.Account;
-import ml.docilealligator.infinityforreddit.apis.RedditAPI;
+import ml.docilealligator.infinityforreddit.apis.RedditAPIKt;
 import ml.docilealligator.infinityforreddit.postfilter.PostFilter;
 import ml.docilealligator.infinityforreddit.readpost.NullReadPostsList;
 import ml.docilealligator.infinityforreddit.readpost.ReadPost;
 import ml.docilealligator.infinityforreddit.readpost.ReadPostType;
 import ml.docilealligator.infinityforreddit.utils.APIUtils;
 import okhttp3.ResponseBody;
-import retrofit2.Call;
 import retrofit2.HttpException;
 import retrofit2.Response;
 import retrofit2.Retrofit;
@@ -75,25 +74,21 @@ public class HistoryPostPagingSource extends ListenableFuturePagingSource<String
     }
 
     public LoadResult<String, Post> transformData(List<ReadPost> readPosts) {
-        StringBuilder ids = new StringBuilder();
+        List<String> postIds = new ArrayList<>();
         long lastItem = 0;
         for (ReadPost readPost : readPosts) {
-            ids.append("t3_").append(readPost.getId()).append(",");
+            postIds.add(readPost.getId());
             lastItem = readPost.getTime();
-        }
-        if (ids.length() > 0) {
-            ids.deleteCharAt(ids.length() - 1);
-        }
-
-        Call<String> historyPosts;
-        if (accountName.equals(Account.ANONYMOUS_ACCOUNT)) {
-            historyPosts = retrofit.create(RedditAPI.class).getInfo(ids.toString());
-        } else {
-            historyPosts = retrofit.create(RedditAPI.class).getInfoOauth(ids.toString(), APIUtils.getOAuthHeader(accessToken));
         }
 
         try {
-            Response<String> response = historyPosts.execute();
+            // Reddit refuses /api/info for some client IDs (issue #476), so the lookup can fetch
+            // each post on its own instead.
+            RedditAPIKt api = retrofit.create(RedditAPIKt.class);
+            PostLookup lookup = accountName.equals(Account.ANONYMOUS_ACCOUNT)
+                    ? PostLookup.forApi(api)
+                    : PostLookup.forOauthApi(api, APIUtils.getOAuthHeader(accessToken), APIUtils.useOldApiInfo());
+            Response<String> response = lookup.loadBlocking(postIds);
             if (response.isSuccessful()) {
                 String responseString = response.body();
                 LinkedHashSet<Post> newPosts = ParsePost.parsePostsSync(responseString, -1, postFilter, NullReadPostsList.getInstance());
@@ -104,7 +99,9 @@ public class HistoryPostPagingSource extends ListenableFuturePagingSource<String
                         setMetadataToAnonymousPosts(newPosts);
                     }
 
-                    if (newPosts.size() < 25) {
+                    // By rows, not posts: a post that is gone, private or filtered out is left out
+                    // of the page, and must not end the history before the rows after it.
+                    if (readPosts.size() < 25) {
                         return new LoadResult.Page<>(new ArrayList<>(newPosts), null, null);
                     }
                     return new LoadResult.Page<>(new ArrayList<>(newPosts), null, Long.toString(lastItem));
