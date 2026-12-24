@@ -18,10 +18,8 @@ tap "Wait"; tap "^Got it|^Dismiss|^Close"; shot main
 adb shell input tap 71 209; sleep 2; shot drawer
 adb shell input swipe 500 1900 500 500 200; sleep 2; shot drawer2
 adb shell input swipe 500 1900 500 500 200; sleep 1; adb shell input tap 256 2264; sleep 4; shot settings
-tap "69 (mod|set)"; shot mod69
-adb shell input swipe 500 1900 500 600 200; sleep 2; shot mod69b
-adb shell input keyevent 4; sleep 2; tap "Interface"; shot interface
-adb shell input keyevent 4; sleep 2; tap "Theme"; shot theme; tap "Material You"; sleep 5; shot you
-adb shell input keyevent 4; sleep 2; shot settings_you; adb shell input keyevent 4; sleep 3; shot main_you
+adb shell input swipe 500 1900 500 500 200; sleep 1; adb shell input swipe 500 1900 500 500 200; sleep 1; adb shell input swipe 500 1900 500 500 200; sleep 2; shot settings2
+adb shell cat /sdcard/u.xml | head -c 200; adb shell uiautomator dump /sdcard/u.xml; adb shell cat /sdcard/u.xml | grep -o 'text="[^"]*"' | sort -u | head -40
+for t in "69 mod" Theme; do tap "$t"; shot "p_${t// /}"; adb shell input keyevent 4; sleep 2; done
 adb logcat -d | grep -A25 "FATAL EXCEPTION" | head -60 | sed 's/^/CRASH /'
 echo done
