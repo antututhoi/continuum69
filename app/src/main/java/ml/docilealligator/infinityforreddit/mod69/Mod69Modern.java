@@ -74,6 +74,11 @@ public final class Mod69Modern {
         return ColorUtils.blendARGB(background | 0xFF000000, textColor | 0xFF000000, amount) | 0xFF000000;
     }
 
+    /** True when a surface of the one colour can hardly be seen on the other. */
+    static boolean blendsIn(@ColorInt int a, @ColorInt int b) {
+        return ColorUtils.calculateContrast(a | 0xFF000000, b | 0xFF000000) < 1.04;
+    }
+
     // ---- shapes -----------------------------------------------------------------------------------
 
     private static GradientDrawable round(@ColorInt int color, float[] radii) {
@@ -141,7 +146,7 @@ public final class Mod69Modern {
             cv.setCardElevation(0);
             cv.setMaxCardElevation(0);
             // black on black (AMOLED) or white on white would melt together without a thin line
-            if (ColorUtils.calculateContrast(card | 0xFF000000, page | 0xFF000000) < 1.04) {
+            if (blendsIn(card, page)) {
                 cv.setStrokeWidth(Math.max(1, dp(c, 1)));
                 cv.setStrokeColor(lift(card, textColor, 0.16f));
             } else {
@@ -223,9 +228,22 @@ public final class Mod69Modern {
         if (up != null && down != null && up.getParent() == bar && down.getParent() == bar) {
             ViewGroup.LayoutParams sl = score.getLayoutParams();
             if (sl.width == dp(c, 64)) {
-                sl.width = dp(c, 52);
+                // small phones: the pill must not run into the save button
+                boolean narrow = c.getResources().getConfiguration().screenWidthDp < 385;
+                sl.width = dp(c, narrow ? 40 : 52);
                 score.setLayoutParams(sl);
+                if (narrow) {
+                    for (View v : new View[]{up, down}) {
+                        ViewGroup.LayoutParams vl = v.getLayoutParams();
+                        vl.width = dp(c, 38);
+                        v.setLayoutParams(vl);
+                        v.setMinimumWidth(0);
+                        if (v instanceof MaterialButton) ((MaterialButton) v).setMinWidth(0);
+                    }
+                }
             }
+            // the second row lines up with the first
+            if (row != null) row.row.setPadding(dp(c, 15), dp(c, 4), dp(c, 15), dp(c, 12));
             View pill = new View(c);
             pill.setId(View.generateViewId());
             GradientDrawable bg = new GradientDrawable();
