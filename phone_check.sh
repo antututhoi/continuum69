@@ -1,6 +1,6 @@
 set -u; mkdir -p o
 adb() { timeout 90 "$(type -P adb)" "$@" </dev/null; }
-sleep 15; A=$(find dl -name '*.apk' | head -1); AAPT=$(ls -d $ANDROID_HOME/build-tools/*/ | sort -V | tail -1)aapt
+adb shell settings put global hide_error_dialogs 1; sleep 45; A=$(find dl -name '*.apk' | head -1); AAPT=$(ls -d $ANDROID_HOME/build-tools/*/ | sort -V | tail -1)aapt
 PKG=$($AAPT dump badging $A | sed -n "s/^package: name='\([^']*\)'.*/\1/p"); echo "PKG $PKG"
 timeout 300 $(type -P adb) install -r -g $A; adb logcat -c
 n=0; shot() { n=$((n+1)); f=o/$(printf %02d $n)_$1; adb exec-out screencap -p > $f.png; ffmpeg -loglevel error -y -i $f.png -vf scale=420:-1 -q:v 5 $f.jpg; echo "IMG $(basename $f) $(base64 -w0 $f.jpg)"; }
@@ -14,11 +14,11 @@ for m in re.finditer(r'<node [^>]*>',s):
 P
 ); echo "tap $1 -> $xy"; [ -n "$xy" ] && adb shell input tap $xy; sleep 3; }
 adb shell monkey -p $PKG -c android.intent.category.LAUNCHER 1 >/dev/null; sleep 20; shot start
-tap "^OK\|Got it\|Dismiss\|Close"; shot main
+tap "Wait"; tap "^Got it|^Dismiss|^Close"; shot main
 adb shell input swipe 2 1200 800 1200 200; sleep 2; shot drawer
 adb shell input swipe 500 1900 500 500 200; sleep 2; shot drawer2
 tap "Settings"; shot settings
-tap "69"; shot mod69
+tap "69 ?mod|69-"; shot mod69
 adb shell input swipe 500 1900 500 600 200; sleep 2; shot mod69b
 adb shell input keyevent 4; sleep 2; tap "Interface"; shot interface
 adb shell input keyevent 4; sleep 2; tap "Theme"; shot theme; tap "Material You"; sleep 5; shot you
