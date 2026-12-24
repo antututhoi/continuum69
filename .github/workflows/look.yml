@@ -1,0 +1,29 @@
+name: 69 look
+on:
+  push:
+    branches: ['look69']
+permissions: { contents: read }
+jobs:
+  look:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - run: git clone -q --depth 1 https://github.com/cygnusx-1-org/subreddit-lists.git "$GITHUB_WORKSPACE/../subreddit-lists"
+      - uses: actions/setup-java@v4
+        with: { java-version: '25', distribution: temurin, cache: gradle }
+      - shell: bash
+        run: |
+          chmod +x gradlew
+          for t in 1 2 3 4 5 6; do
+            ./gradlew :app:testDebugUnitTest --tests '*Mod69LookTest*' > b.log 2>&1 && break
+            grep -q "429\|Too Many" b.log || break; sleep 45
+          done
+          grep -E "FAILED|^e: |error:|What went wrong|BUILD" -A6 b.log | head -80
+          python3 - <<'P'
+          import glob,re
+          for f in glob.glob('app/build/test-results/testDebugUnitTest/*Look*.xml'):
+              for m in re.findall(r'<failure message="([^"]{0,600})[^>]*>([^<]{0,1800})',open(f).read()): print('FAIL',m[1])
+          P
+          for p in /tmp/shots/*.png; do convert $p -quality 82 /tmp/i.jpg; echo "IMG $(basename $p .png) $(base64 -w0 /tmp/i.jpg)"; done
