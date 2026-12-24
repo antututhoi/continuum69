@@ -15,9 +15,9 @@ P
 ); echo "tap $1 -> $xy"; [ -n "$xy" ] && adb shell input tap $xy; sleep 3; }
 adb shell monkey -p $PKG -c android.intent.category.LAUNCHER 1 >/dev/null; sleep 20; shot start
 tap "Wait"; tap "^Got it|^Dismiss|^Close"; shot main
-adb shell input swipe 2 1200 800 1200 200; sleep 2; shot drawer
+adb shell input tap 71 209; sleep 2; shot drawer
 adb shell input swipe 500 1900 500 500 200; sleep 2; shot drawer2
-tap "Settings"; shot settings
+adb shell input swipe 500 1900 500 500 200; sleep 1; tap "^Settings"; shot settings
 tap "69 ?mod|69-"; shot mod69
 adb shell input swipe 500 1900 500 600 200; sleep 2; shot mod69b
 adb shell input keyevent 4; sleep 2; tap "Interface"; shot interface
