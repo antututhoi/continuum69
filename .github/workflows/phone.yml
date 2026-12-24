@@ -1,0 +1,28 @@
+name: 69 phone check
+on:
+  push:
+    branches: ['look69']
+    paths: ['.github/workflows/phone.yml', 'phone_check.sh']
+permissions: { contents: read, actions: read }
+jobs:
+  phone:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          id=$(gh run list -R $GITHUB_REPOSITORY -b update69 --workflow "Build 69-Continuum" --status success -L 1 --json databaseId -q '.[0].databaseId')
+          gh run download $id -R $GITHUB_REPOSITORY -D dl; find dl -name '*.apk'
+          sudo apt-get update -qq; sudo apt-get install -y -qq ffmpeg >/dev/null
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules; sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: bash phone_check.sh
