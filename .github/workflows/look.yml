@@ -26,4 +26,4 @@ jobs:
           for f in glob.glob('app/build/test-results/testDebugUnitTest/*Look*.xml'):
               for m in re.findall(r'<failure message="([^"]{0,600})[^>]*>([^<]{0,1800})',open(f).read()): print('FAIL',m[1])
           P
-          for p in /tmp/shots/*.png; do convert $p -quality 82 /tmp/i.jpg; echo "IMG $(basename $p .png) $(base64 -w0 /tmp/i.jpg)"; done
+          sudo apt-get update -qq; sudo apt-get install -y -qq imagemagick >/dev/null; for p in /tmp/shots/*.png; do convert $p -quality 82 /tmp/i.jpg; echo "IMG $(basename $p .png) $(base64 -w0 /tmp/i.jpg)"; done
