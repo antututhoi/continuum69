@@ -16,6 +16,8 @@ import ml.docilealligator.infinityforreddit.CustomFontReceiver
 import ml.docilealligator.infinityforreddit.R
 import ml.docilealligator.infinityforreddit.customtheme.CustomThemeWrapper
 import ml.docilealligator.infinityforreddit.customtheme.CustomThemeWrapperReceiver
+import ml.docilealligator.infinityforreddit.mod69.Mod69Modern
+import ml.docilealligator.infinityforreddit.mod69.Mod69SettingsLook
 import ml.docilealligator.infinityforreddit.utils.Utils
 
 class CustomFontPreferenceWithBackground @JvmOverloads constructor(
@@ -81,7 +83,10 @@ class CustomFontPreferenceWithBackground @JvmOverloads constructor(
         val summaryTextView = holder.findViewById(android.R.id.summary)
 
         customThemeWrapper?.let {
-            holder.itemView.backgroundTintList = ColorStateList.valueOf(it.filledCardViewBackgroundColor)
+            holder.itemView.backgroundTintList = ColorStateList.valueOf(
+                // 69 mod: visible groups on a black page
+                if (Mod69Modern.on(context)) Mod69SettingsLook.rowColor(it) else it.filledCardViewBackgroundColor
+            )
             if (iconImageView is ImageView) {
                 if (isEnabled) {
                     iconImageView.setColorFilter(
