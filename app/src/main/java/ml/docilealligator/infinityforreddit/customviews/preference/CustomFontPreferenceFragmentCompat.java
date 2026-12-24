@@ -17,9 +17,12 @@ import androidx.preference.Preference;
 import androidx.preference.PreferenceFragmentCompat;
 import androidx.preference.PreferenceScreen;
 import ml.docilealligator.infinityforreddit.CustomFontReceiver;
+import ml.docilealligator.infinityforreddit.R;
 import ml.docilealligator.infinityforreddit.account.AccountScopedPreferenceDataStore;
 import ml.docilealligator.infinityforreddit.activities.SettingsActivity;
 import ml.docilealligator.infinityforreddit.customtheme.CustomThemeWrapperReceiver;
+import ml.docilealligator.infinityforreddit.mod69.Mod69Modern;
+import ml.docilealligator.infinityforreddit.mod69.Mod69SettingsLook;
 import ml.docilealligator.infinityforreddit.settings.SettingsScreenArgs;
 import ml.docilealligator.infinityforreddit.utils.Utils;
 
@@ -75,6 +78,13 @@ public abstract class CustomFontPreferenceFragmentCompat extends PreferenceFragm
         }
 
         view.setBackgroundColor(mActivity.customThemeWrapper.getBackgroundColor());
+
+        // 69 mod: rows in rounded groups
+        if (Mod69Modern.on(mActivity) && getListView() != null && getListView().getTag(R.id.mod69_modern) == null) {
+            getListView().setTag(R.id.mod69_modern, Boolean.TRUE);
+            setDivider(null);
+            getListView().addItemDecoration(new Mod69SettingsLook(mActivity.customThemeWrapper));
+        }
 
         if (mActivity.isImmersiveInterfaceRespectForcedEdgeToEdge()) {
             View recyclerView = getListView();

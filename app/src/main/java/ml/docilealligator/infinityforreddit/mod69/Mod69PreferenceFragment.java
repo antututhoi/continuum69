@@ -22,6 +22,15 @@ public class Mod69PreferenceFragment extends CustomFontPreferenceFragmentCompat 
                 return true;
             });
         }
+        Preference look = findPreference(Mod69Prefs.MODERN_LOOK);
+        if (look != null) {
+            look.setOnPreferenceChangeListener((p, v) -> {
+                // after the new value is saved, so the screens are built again with it
+                new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> org.greenrobot.eventbus.EventBus.getDefault()
+                        .post(new ml.docilealligator.infinityforreddit.events.RecreateActivityEvent()));
+                return true;
+            });
+        }
         Preference history = findPreference("mod69_split_history");
         if (history != null) {
             String h = Mod69Folders.history(requireContext());

@@ -78,6 +78,7 @@ import java.util.function.Supplier;
 import javax.inject.Provider;
 import jp.wasabeef.glide.transformations.BlurTransformation;
 import jp.wasabeef.glide.transformations.RoundedCornersTransformation;
+import ml.docilealligator.infinityforreddit.mod69.Mod69Modern;
 import ml.docilealligator.infinityforreddit.mod69.Mod69PostActions;
 import ml.docilealligator.infinityforreddit.mod69.Mod69Ui;
 import ml.docilealligator.infinityforreddit.PostGalleryGridLayoutItemDecoration;
@@ -859,11 +860,26 @@ public class PostRecyclerViewAdapter extends PagingDataAdapter<Post, RecyclerVie
             // 69 mod: Download / Hide / Block buttons, downloaded mark, fold away hidden/blocked posts
             View mod69Anchor = ((PostViewHolder) holder).shareButton != null
                     ? ((PostViewHolder) holder).shareButton : ((PostViewHolder) holder).upvoteButton;
+            boolean mod69Modern = Mod69Modern.on(mActivity);
+            if (mod69Modern) {
+                Mod69Modern.styleFeedItem(holder.itemView,
+                        mPostLayout == SharedPreferencesUtils.POST_LAYOUT_CARD_3 ? mFilledCardViewBackgroundColor : mCardViewBackgroundColor,
+                        mCustomThemeWrapper.getBackgroundColor(), mPrimaryTextColor,
+                        ((PostViewHolder) holder).iconGifImageView,
+                        holder instanceof PostBaseViewHolder ? ((PostBaseViewHolder) holder).subredditTextView : null,
+                        ((PostViewHolder) holder).titleTextView);
+            }
             // buttons off = the post layout is left completely untouched
-            Mod69PostActions.bindRow(Mod69PostActions.showButtons(mActivity) ? Mod69Ui.attachRow(mod69Anchor, mPrimaryTextColor) : null,
+            Mod69Ui.ActionRow mod69Row = Mod69PostActions.showButtons(mActivity) ? Mod69Ui.attachRow(mod69Anchor, mPrimaryTextColor) : null;
+            Mod69PostActions.bindRow(mod69Row,
                     mActivity, mOauthRetrofit, post, position, holder.itemView,
                     ((PostViewHolder) holder).upvoteButton, ((PostViewHolder) holder).downvoteButton,
                     ((PostViewHolder) holder).scoreTextView, ((PostViewHolder) holder).commentsCountButton);
+            if (mod69Modern) {
+                Mod69Modern.stylePostButtons(((PostViewHolder) holder).upvoteButton, ((PostViewHolder) holder).scoreTextView,
+                        ((PostViewHolder) holder).downvoteButton, ((PostViewHolder) holder).commentsCountButton,
+                        ((PostViewHolder) holder).saveButton, ((PostViewHolder) holder).shareButton, mod69Row, mPostIconAndInfoColor);
+            }
 
             if (mHandleReadPost && post.isRead()) {
                 ((PostViewHolder) holder).setItemViewBackgroundColor(true);

@@ -703,11 +703,20 @@ public class PostDetailRecyclerViewAdapterNew extends RecyclerView.Adapter<Recyc
             {
                 PostDetailBaseViewHolder h = (PostDetailBaseViewHolder) holder;
                 View anchor = h.shareButton != null ? h.shareButton : h.upvoteButton;
-                ml.docilealligator.infinityforreddit.mod69.Mod69PostActions.bindRow(
+                ml.docilealligator.infinityforreddit.mod69.Mod69Ui.ActionRow mod69Row =
                         ml.docilealligator.infinityforreddit.mod69.Mod69PostActions.showButtons(mActivity)
-                                ? ml.docilealligator.infinityforreddit.mod69.Mod69Ui.attachRow(anchor, mPrimaryTextColor) : null,
+                                ? ml.docilealligator.infinityforreddit.mod69.Mod69Ui.attachRow(anchor, mPrimaryTextColor) : null;
+                ml.docilealligator.infinityforreddit.mod69.Mod69PostActions.bindRow(mod69Row,
                         mActivity, mOauthRetrofit, mPost, -1, holder.itemView, h.upvoteButton, h.downvoteButton,
                         h.scoreTextView, h.commentsCountButton);
+                if (ml.docilealligator.infinityforreddit.mod69.Mod69Modern.on(mActivity)) {
+                    if (h.itemView.getTag(R.id.mod69_modern) == null) {
+                        h.itemView.setTag(R.id.mod69_modern, Boolean.TRUE);
+                        ml.docilealligator.infinityforreddit.mod69.Mod69Modern.styleChips(h.itemView);
+                    }
+                    ml.docilealligator.infinityforreddit.mod69.Mod69Modern.stylePostButtons(h.upvoteButton, h.scoreTextView,
+                            h.downvoteButton, h.commentsCountButton, h.saveButton, h.shareButton, mod69Row, mPostIconAndInfoColor);
+                }
             }
             ((PostDetailBaseViewHolder) holder).titleTextView.setText(mPost.getTitle());
             applyTypeColor(((PostDetailBaseViewHolder) holder).typeTextView, mPost.getPostType());

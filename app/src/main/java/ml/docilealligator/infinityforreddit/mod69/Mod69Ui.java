@@ -40,6 +40,11 @@ public final class Mod69Ui {
         /** Re-colours the vote arrows (after a vote made elsewhere, e.g. auto up-vote). */
         @Nullable Runnable refreshVotes;
         final int iconColor;
+        boolean downloaded;
+        /** Modern look: which buttons the connected group was shaped for (-1 = not shaped), and its backgrounds. */
+        int modernMask = -1;
+        @Nullable java.util.function.Supplier<android.graphics.drawable.Drawable> modernPlain;
+        @Nullable java.util.function.Supplier<android.graphics.drawable.Drawable> modernDone;
 
         ActionRow(LinearLayout row, ImageView download, ImageView select, ImageView hide, ImageView block,
                   ImageView up, ImageView down, TextView score, TextView comments, int iconColor) {
@@ -86,7 +91,13 @@ public final class Mod69Ui {
         }
 
         public void setDownloaded(boolean downloaded) {
+            this.downloaded = downloaded;
             Context c = download.getContext();
+            if (modernPlain != null && modernDone != null) {
+                download.setBackground((downloaded ? modernDone : modernPlain).get());
+                download.setColorFilter(downloaded ? 0xFF000000 : iconColor, PorterDuff.Mode.SRC_IN);
+                return;
+            }
             if (downloaded) {
                 GradientDrawable bg = new GradientDrawable();
                 bg.setColor(0xFFFF4500);

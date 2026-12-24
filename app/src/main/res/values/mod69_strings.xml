@@ -1,5 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="mod69_category_look">69 mod: look</string>
+    <string name="mod69_modern_look">Modern look</string>
+    <string name="mod69_modern_look_summary">Round cards, pill buttons and grouped rows, like Android 16</string>
     <string name="mod69_category_downloads">69 mod: downloads</string>
     <string name="mod69_open_helper">Quality and conversions</string>
     <string name="mod69_open_helper_summary">Opens 69 Media Helper (shared by all your 69 apps): high/low quality, GIF to MP4, video covers</string>

@@ -105,6 +105,14 @@ public class CustomTextView extends AppCompatTextView {
         applyShapeBackground();
     }
 
+    /** 69 mod: turns the label into a pill. */
+    public void mod69Pill(int horizontalPadding, int verticalPadding) {
+        shape = GradientDrawable.RECTANGLE;
+        radius = 100 * getResources().getDisplayMetrics().density;
+        setPadding(horizontalPadding, verticalPadding, horizontalPadding, verticalPadding);
+        applyShapeBackground();
+    }
+
     public void setBorderColor(int borderColor) {
         this.mBorderColor = borderColor;
         applyShapeBackground();

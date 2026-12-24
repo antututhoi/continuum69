@@ -930,6 +930,7 @@ public abstract class BaseActivity extends AppCompatActivity implements CustomFo
     protected void applyTabLayoutTheme(TabLayout tabLayout) {
         int toolbarAndTabBackgroundColor = customThemeWrapper.getColorPrimary();
         tabLayout.setBackgroundColor(toolbarAndTabBackgroundColor);
+        ml.docilealligator.infinityforreddit.mod69.Mod69Modern.styleTabs(tabLayout);
         tabLayout.setSelectedTabIndicatorColor(customThemeWrapper.getTabLayoutWithCollapsedCollapsingToolbarTabIndicator());
         tabLayout.setTabTextColors(customThemeWrapper.getTabLayoutWithCollapsedCollapsingToolbarTextColor(),
                 customThemeWrapper.getTabLayoutWithCollapsedCollapsingToolbarTextColor());

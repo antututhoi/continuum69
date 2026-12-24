@@ -363,7 +363,7 @@ public class Infinity extends Application implements DefaultLifecycleObserver {
             int sentryColor = mInternalSharedPreferences.getInt(SharedPreferencesUtils.MATERIAL_YOU_SENTRY_COLOR, 0);
             boolean sentryColorHasChanged = false;
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                if (sentryColor != getColor(android.R.color.system_accent1_100)) {
+                if (sentryColor != ml.docilealligator.infinityforreddit.mod69.Mod69MaterialYou.sentry(this)) {
                     sentryColorHasChanged = true;
                 }
             } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {

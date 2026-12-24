@@ -6,7 +6,7 @@
     android:padding="16dp"
     android:clickable="true"
     android:focusable="true"
-    android:background="?attr/selectableItemBackground">
+    android:background="@drawable/mod69_drawer_item">
 
     <pl.droidsonroids.gif.GifImageView
         android:id="@+id/thing_icon_gif_image_view_item_nav_drawer_subscribed_thing"

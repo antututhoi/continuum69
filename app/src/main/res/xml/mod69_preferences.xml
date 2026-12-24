@@ -2,6 +2,15 @@
     xmlns:app="http://schemas.android.com/apk/res-auto">
 
     <ml.docilealligator.infinityforreddit.customviews.preference.CustomFontPreferenceCategory
+        app:title="@string/mod69_category_look" />
+
+    <ml.docilealligator.infinityforreddit.customviews.preference.CustomFontSwitchPreference
+        app:defaultValue="true"
+        app:key="mod69_modern_look"
+        app:title="@string/mod69_modern_look"
+        app:summary="@string/mod69_modern_look_summary" />
+
+    <ml.docilealligator.infinityforreddit.customviews.preference.CustomFontPreferenceCategory
         app:title="@string/mod69_category_downloads" />
 
     <ml.docilealligator.infinityforreddit.customviews.preference.CustomFontPreference

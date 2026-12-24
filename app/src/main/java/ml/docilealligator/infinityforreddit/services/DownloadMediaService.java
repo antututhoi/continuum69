@@ -1169,7 +1169,7 @@ public class DownloadMediaService extends JobService {
     }
 
     private void mod69Saved(int offset, Uri uri) {
-        mSavedUris.computeIfAbsent(offset, k -> new java.util.ArrayList<>()).add(uri.toString());
+        java.util.Objects.requireNonNull(mSavedUris.computeIfAbsent(offset, k -> new java.util.ArrayList<>())).add(uri.toString());
     }
 
     private Notification createNotification(NotificationCompat.Builder builder, @Nullable String fileName) {

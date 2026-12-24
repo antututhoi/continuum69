@@ -15,6 +15,7 @@ import ml.docilealligator.infinityforreddit.customtheme.CustomTheme;
 import ml.docilealligator.infinityforreddit.customtheme.CustomThemeWrapper;
 import ml.docilealligator.infinityforreddit.database.RedditDataRoomDatabase;
 import ml.docilealligator.infinityforreddit.events.RecreateActivityEvent;
+import ml.docilealligator.infinityforreddit.mod69.Mod69MaterialYou;
 import org.greenrobot.eventbus.EventBus;
 
 public class MaterialYouUtils {
@@ -155,6 +156,9 @@ public class MaterialYouUtils {
             amoledTheme.fabIconColor = context.getColor(android.R.color.system_neutral1_900);
             amoledTheme.name = "Material You Amoled";
 
+            // 69 mod: Material 3 surfaces (calm bars in the page's colour, cards that stand out)
+            Mod69MaterialYou.apply(context, lightTheme, darkTheme, amoledTheme);
+
             redditDataRoomDatabase.customThemeDao().unsetLightTheme();
             redditDataRoomDatabase.customThemeDao().unsetDarkTheme();
             redditDataRoomDatabase.customThemeDao().unsetAmoledTheme();
@@ -167,7 +171,7 @@ public class MaterialYouUtils {
             CustomThemeSharedPreferencesUtils.insertThemeToSharedPreferences(darkTheme, darkThemeSharedPreferences);
             CustomThemeSharedPreferencesUtils.insertThemeToSharedPreferences(amoledTheme, amoledThemeSharedPreferences);
 
-            internalSharedPreferences.edit().putInt(SharedPreferencesUtils.MATERIAL_YOU_SENTRY_COLOR, context.getColor(android.R.color.system_accent1_100)).apply();
+            internalSharedPreferences.edit().putInt(SharedPreferencesUtils.MATERIAL_YOU_SENTRY_COLOR, Mod69MaterialYou.sentry(context)).apply();
 
             return true;
         } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
