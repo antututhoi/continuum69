@@ -23,10 +23,14 @@ public final class Mod69SettingsLook extends RecyclerView.ItemDecoration {
 
     public Mod69SettingsLook(CustomThemeWrapper theme) {
         textColor = theme.getPrimaryTextColor();
+        rowColor = rowColor(theme);
+    }
+
+    /** Black rows on a black page (AMOLED) would not be seen as groups, so they get a little lighter. */
+    public static int rowColor(CustomThemeWrapper theme) {
         int row = theme.getFilledCardViewBackgroundColor();
-        // black rows on a black page (AMOLED) would not be seen as groups
-        rowColor = Mod69Modern.blendsIn(row, theme.getBackgroundColor())
-                ? Mod69Modern.lift(theme.getBackgroundColor(), textColor, 0.1f) : row;
+        return Mod69Modern.blendsIn(row, theme.getBackgroundColor())
+                ? Mod69Modern.lift(theme.getBackgroundColor(), theme.getPrimaryTextColor(), 0.1f) : row;
     }
 
     @Override
