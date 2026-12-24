@@ -80,10 +80,8 @@ import jp.wasabeef.glide.transformations.BlurTransformation;
 import jp.wasabeef.glide.transformations.RoundedCornersTransformation;
 import ml.docilealligator.infinityforreddit.mod69.Mod69PostActions;
 import ml.docilealligator.infinityforreddit.mod69.Mod69Ui;
-import ml.docilealligator.infinityforreddit.FetchVideoLinkListener;
 import ml.docilealligator.infinityforreddit.PostGalleryGridLayoutItemDecoration;
 import ml.docilealligator.infinityforreddit.R;
-import ml.docilealligator.infinityforreddit.RedditDataRoomDatabase;
 import ml.docilealligator.infinityforreddit.SaveMemoryCenterInisdeDownsampleStrategy;
 import ml.docilealligator.infinityforreddit.account.Account;
 import ml.docilealligator.infinityforreddit.account.AccountScope;
@@ -108,6 +106,7 @@ import ml.docilealligator.infinityforreddit.customviews.BadgedNameTextView;
 import ml.docilealligator.infinityforreddit.customviews.LinearLayoutManagerBugFixed;
 import ml.docilealligator.infinityforreddit.customviews.MaxHeightSquareFrameLayout;
 import ml.docilealligator.infinityforreddit.customviews.PostTypeIndicatorView;
+import ml.docilealligator.infinityforreddit.database.RedditDataRoomDatabase;
 import ml.docilealligator.infinityforreddit.databinding.ItemPostCard2CompactLinkBinding;
 import ml.docilealligator.infinityforreddit.databinding.ItemPostCard2CompactLinkRightThumbnailBinding;
 import ml.docilealligator.infinityforreddit.databinding.ItemPostCard2GalleryTypeBinding;
@@ -159,16 +158,19 @@ import ml.docilealligator.infinityforreddit.utils.ShortClipHostUtils;
 import ml.docilealligator.infinityforreddit.utils.UserMarkIcon;
 import ml.docilealligator.infinityforreddit.utils.UserTagChip;
 import ml.docilealligator.infinityforreddit.utils.Utils;
-import ml.docilealligator.infinityforreddit.videoautoplay.CacheManager;
-import ml.docilealligator.infinityforreddit.videoautoplay.ExoCreator;
-import ml.docilealligator.infinityforreddit.videoautoplay.ExoPlayerViewHelper;
-import ml.docilealligator.infinityforreddit.videoautoplay.MultiPlayPlayerSelector;
-import ml.docilealligator.infinityforreddit.videoautoplay.Playable;
-import ml.docilealligator.infinityforreddit.videoautoplay.PlayerSelector;
-import ml.docilealligator.infinityforreddit.videoautoplay.ToroPlayer;
-import ml.docilealligator.infinityforreddit.videoautoplay.ToroUtil;
-import ml.docilealligator.infinityforreddit.videoautoplay.media.PlaybackInfo;
-import ml.docilealligator.infinityforreddit.videoautoplay.widget.Container;
+import ml.docilealligator.infinityforreddit.utils.VideoHttpErrorLog;
+import ml.docilealligator.infinityforreddit.video.FetchVideoLinkListener;
+import ml.docilealligator.infinityforreddit.video.RedditDashFallback;
+import ml.docilealligator.infinityforreddit.video.videoautoplay.CacheManager;
+import ml.docilealligator.infinityforreddit.video.videoautoplay.ExoCreator;
+import ml.docilealligator.infinityforreddit.video.videoautoplay.ExoPlayerViewHelper;
+import ml.docilealligator.infinityforreddit.video.videoautoplay.MultiPlayPlayerSelector;
+import ml.docilealligator.infinityforreddit.video.videoautoplay.Playable;
+import ml.docilealligator.infinityforreddit.video.videoautoplay.PlayerSelector;
+import ml.docilealligator.infinityforreddit.video.videoautoplay.ToroPlayer;
+import ml.docilealligator.infinityforreddit.video.videoautoplay.ToroUtil;
+import ml.docilealligator.infinityforreddit.video.videoautoplay.media.PlaybackInfo;
+import ml.docilealligator.infinityforreddit.video.videoautoplay.widget.Container;
 import okhttp3.OkHttpClient;
 import org.greenrobot.eventbus.EventBus;
 import pl.droidsonroids.gif.GifImageView;
@@ -3590,6 +3592,7 @@ public class PostRecyclerViewAdapter extends PagingDataAdapter<Post, RecyclerVie
         }
         Intent intent = new Intent(mActivity, CommentActivity.class);
         intent.putExtra(CommentActivity.EXTRA_PARENT_FULLNAME_KEY, post.getFullName());
+        intent.putExtra(CommentActivity.EXTRA_COMMENT_PARENT_AUTHOR_KEY, post.getAuthor());
         intent.putExtra(CommentActivity.EXTRA_COMMENT_PARENT_TITLE_KEY, post.getTitle());
         intent.putExtra(CommentActivity.EXTRA_COMMENT_PARENT_BODY_MARKDOWN_KEY, post.getSelfText());
         intent.putExtra(CommentActivity.EXTRA_COMMENT_PARENT_BODY_KEY, post.getSelfTextPlain());
@@ -4764,10 +4767,14 @@ public class PostRecyclerViewAdapter extends PagingDataAdapter<Post, RecyclerVie
             // plays on under the new post's still -- and takes that still down with its next
             // frame. Letting it go here is also what makes a switch to the direct-URL fallback
             // take effect, since the old helper would otherwise keep the source that just failed.
-            if (helper != null && initializedUri != null && !initializedUri.equals(videoUri)) {
+            //
+            // A Reddit video that has already fallen back to DASH binds to DASH: without that, a
+            // rebind of the same post would go back to the HLS playlist that failed.
+            Uri uri = RedditDashFallback.playbackUri(videoUri);
+            if (helper != null && initializedUri != null && !initializedUri.equals(uri)) {
                 release();
             }
-            mediaUri = videoUri;
+            mediaUri = uri;
         }
 
         void setVolume(float volume) {
@@ -4927,17 +4934,25 @@ public class PostRecyclerViewAdapter extends PagingDataAdapter<Post, RecyclerVie
         void loadFallbackDirectVideo() {
             Post post = getPost();
             if (post.getVideoFallBackDirectUrl() != null) {
-                // Held across the rebind below: binding a different URI lets go of the player that
-                // just failed, and a released player has no container to ask for the pass that
-                // starts the replacement.
-                Container settled = container;
-                bindVideoUri(Uri.parse(post.getVideoFallBackDirectUrl()));
                 post.setVideoDownloadUrl(post.getVideoFallBackDirectUrl());
                 post.setVideoUrl(post.getVideoFallBackDirectUrl());
                 post.setLoadedStreamableVideoAlready(true);
-                if (settled != null) {
-                    settled.onScrollStateChanged(RecyclerView.SCROLL_STATE_IDLE);
-                }
+                switchSource(Uri.parse(post.getVideoFallBackDirectUrl()));
+            }
+        }
+
+        /**
+         * Rebinds this card to {@code uri} after its current source failed, and starts it.
+         *
+         * <p>The container is held across the rebind: binding a different URI lets go of the
+         * player that just failed, and a released player has no container to ask for the pass
+         * that starts the replacement.
+         */
+        void switchSource(Uri uri) {
+            Container settled = container;
+            bindVideoUri(uri);
+            if (settled != null) {
+                settled.onScrollStateChanged(RecyclerView.SCROLL_STATE_IDLE);
             }
         }
 
@@ -5115,6 +5130,15 @@ public class PostRecyclerViewAdapter extends PagingDataAdapter<Post, RecyclerVie
 
                     @Override
                     public void onPlayerError(@NonNull PlaybackException error) {
+                        VideoHttpErrorLog.log("feed", error);
+                        // A Reddit video whose HLS playlist is missing still has its DASH
+                        // manifest. Never offered for DASH itself, so a failure there carries on
+                        // to the direct-URL fallback below.
+                        Uri dashUri = RedditDashFallback.fallbackFor("feed", mediaUri);
+                        if (dashUri != null) {
+                            switchSource(dashUri);
+                            return;
+                        }
                         Post post = getPost();
                         if (post.getVideoFallBackDirectUrl() == null || post.getVideoFallBackDirectUrl().equals(java.util.Objects.requireNonNull(mediaUri).toString())) {
                             errorLoadingRedgifsImageView.setVisibility(View.VISIBLE);
@@ -6363,6 +6387,19 @@ public class PostRecyclerViewAdapter extends PagingDataAdapter<Post, RecyclerVie
             super(itemView);
         }
 
+        /**
+         * Moves the thumbnail down to meet the title's capital letters (issue #500). Called after
+         * {@link #setBaseView}, which applies the title typeface the offset is measured from; the
+         * title's size and typeface never change after that, so one offset serves every post the
+         * holder binds. Compact and Compact 2 only: the Card 2 compact-link rows extend this holder
+         * too, but they centre the thumbnail instead of pinning it to the top, so a top margin would
+         * move theirs by half the offset.
+         */
+        void alignThumbnailToTitle() {
+            CompactTitleAlignment.alignThumbnailsToTitle(titleTextView, relativeLayout,
+                    noPreviewPostImageFrameLayout);
+        }
+
         void setupUsernameView(BadgedNameTextView usernameTextView) {
             this.usernameTextView = usernameTextView;
 
@@ -6768,6 +6805,7 @@ public class PostRecyclerViewAdapter extends PagingDataAdapter<Post, RecyclerVie
                     binding.shareButtonItemPostCompact,
                     binding.dividerItemPostCompact);
             setupUsernameView(binding.usernameTextViewItemPostCompact);
+            alignThumbnailToTitle();
         }
     }
 
@@ -6805,6 +6843,7 @@ public class PostRecyclerViewAdapter extends PagingDataAdapter<Post, RecyclerVie
                     binding.shareButtonItemPostCompactRightThumbnail,
                     binding.dividerItemPostCompactRightThumbnail);
             setupUsernameView(binding.usernameTextViewItemPostCompactRightThumbnail);
+            alignThumbnailToTitle();
         }
     }
 
@@ -6916,6 +6955,7 @@ public class PostRecyclerViewAdapter extends PagingDataAdapter<Post, RecyclerVie
                     null,
                     binding.dividerItemPostCompact2);
             setupUsernameView(binding.usernameTextViewItemPostCompact2);
+            alignThumbnailToTitle();
         }
     }
 
@@ -6953,6 +6993,7 @@ public class PostRecyclerViewAdapter extends PagingDataAdapter<Post, RecyclerVie
                     null,
                     binding.dividerItemPostCompact2RightThumbnail);
             setupUsernameView(binding.usernameTextViewItemPostCompact2RightThumbnail);
+            alignThumbnailToTitle();
         }
     }
 

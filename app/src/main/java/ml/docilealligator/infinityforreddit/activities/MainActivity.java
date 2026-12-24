@@ -79,7 +79,6 @@ import javax.inject.Named;
 import ml.docilealligator.infinityforreddit.Infinity;
 import ml.docilealligator.infinityforreddit.R;
 import ml.docilealligator.infinityforreddit.RecyclerViewContentScrollingInterface;
-import ml.docilealligator.infinityforreddit.RedditDataRoomDatabase;
 import ml.docilealligator.infinityforreddit.account.Account;
 import ml.docilealligator.infinityforreddit.account.AccountScope;
 import ml.docilealligator.infinityforreddit.account.AccountViewModel;
@@ -97,6 +96,7 @@ import ml.docilealligator.infinityforreddit.bottomsheetfragments.SortTypeBottomS
 import ml.docilealligator.infinityforreddit.customtheme.CustomThemeWrapper;
 import ml.docilealligator.infinityforreddit.customviews.LinearLayoutManagerBugFixed;
 import ml.docilealligator.infinityforreddit.customviews.NavigationWrapper;
+import ml.docilealligator.infinityforreddit.database.RedditDataRoomDatabase;
 import ml.docilealligator.infinityforreddit.databinding.ActivityMainBinding;
 import ml.docilealligator.infinityforreddit.events.ChangeBottomAppBarEvent;
 import ml.docilealligator.infinityforreddit.events.ChangeDisableSwipingBetweenTabsEvent;
@@ -119,6 +119,8 @@ import ml.docilealligator.infinityforreddit.message.ReadMessage;
 import ml.docilealligator.infinityforreddit.multireddit.FetchMyMultiReddits;
 import ml.docilealligator.infinityforreddit.multireddit.MultiReddit;
 import ml.docilealligator.infinityforreddit.multireddit.MultiRedditViewModel;
+import ml.docilealligator.infinityforreddit.network.RedditWebTokens;
+import ml.docilealligator.infinityforreddit.network.WebLogin;
 import ml.docilealligator.infinityforreddit.post.MarkPostAsReadInterface;
 import ml.docilealligator.infinityforreddit.post.Post;
 import ml.docilealligator.infinityforreddit.post.PostPagingSource;
@@ -197,6 +199,8 @@ public class MainActivity extends BaseActivity implements SortTypeSelectionCallb
     Retrofit mRetrofit;
     @Inject
     RedditDataRoomDatabase mRedditDataRoomDatabase;
+    @Inject
+    RedditWebTokens mRedditWebTokens;
     @Inject
     @Named("default")
     SharedPreferences mSharedPreferences;
@@ -577,6 +581,7 @@ public class MainActivity extends BaseActivity implements SortTypeSelectionCallb
                     } else {
                         setEnabled(false);
                         triggerBackPress();
+                        setEnabled(true);
                     }
                 }
             }
@@ -1129,6 +1134,8 @@ public class MainActivity extends BaseActivity implements SortTypeSelectionCallb
                             }
                         } else if (stringId == R.string.reminders) {
                             intent = new Intent(MainActivity.this, ReminderListingActivity.class);
+                        } else if (stringId == R.string.mod_mail) {
+                            intent = new Intent(MainActivity.this, ModMailActivity.class);
                         } else if (stringId == R.string.light_theme) {
                             mSharedPreferences.edit().putString(SharedPreferencesUtils.THEME_KEY, SharedPreferencesUtils.THEME_LIGHT).apply();
                             AppCompatDelegate.setDefaultNightMode(MODE_NIGHT_NO);
@@ -1194,6 +1201,10 @@ public class MainActivity extends BaseActivity implements SortTypeSelectionCallb
                                         startActivity(anonymousIntent);
                                         finish();
                                     });
+                        } else if (stringId == R.string.web_login) {
+                            intent = RedditWebSignInActivity.intent(MainActivity.this, accountName);
+                        } else if (stringId == R.string.web_log_out) {
+                            WebLogin.logOut(MainActivity.this, mRedditWebTokens, accountName);
                         } else if (stringId == R.string.log_out) {
                             AccountManagement.switchToAnonymousMode(MainActivity.this, mRedditDataRoomDatabase, mCurrentAccountSharedPreferences,
                                     mExecutor, new Handler(), true,
@@ -1247,6 +1258,9 @@ public class MainActivity extends BaseActivity implements SortTypeSelectionCallb
             }
         });
         InboxCount.liveData(mCurrentAccountSharedPreferences).observe(this, this::setInboxCount);
+        // Web login turns into Web log out once the account has one, and back when it goes.
+        SharedPreferencesLiveDataKt.booleanLiveData(WebLogin.preferences(this), WebLogin.key(accountName), false)
+                .observe(this, adapter::setWebLoggedIn);
         // MainActivity outlives a trip through Settings, so the drawer row has to follow the
         // setting live rather than waiting for a restart.
         SharedPreferencesLiveDataKt.booleanLiveData(mRecentlyVisitedSharedPreferences,

@@ -68,10 +68,8 @@ import java.util.function.Supplier;
 import javax.inject.Provider;
 import jp.wasabeef.glide.transformations.BlurTransformation;
 import jp.wasabeef.glide.transformations.RoundedCornersTransformation;
-import ml.docilealligator.infinityforreddit.FetchVideoLinkListener;
 import ml.docilealligator.infinityforreddit.PostGalleryGridLayoutItemDecoration;
 import ml.docilealligator.infinityforreddit.R;
-import ml.docilealligator.infinityforreddit.RedditDataRoomDatabase;
 import ml.docilealligator.infinityforreddit.SaveMemoryCenterInisdeDownsampleStrategy;
 import ml.docilealligator.infinityforreddit.account.Account;
 import ml.docilealligator.infinityforreddit.account.AccountScope;
@@ -100,6 +98,7 @@ import ml.docilealligator.infinityforreddit.customviews.LinearLayoutManagerBugFi
 import ml.docilealligator.infinityforreddit.customviews.RebindInPlaceItemAnimator;
 import ml.docilealligator.infinityforreddit.customviews.SwipeLockInterface;
 import ml.docilealligator.infinityforreddit.customviews.SwipeLockLinearLayoutManager;
+import ml.docilealligator.infinityforreddit.database.RedditDataRoomDatabase;
 import ml.docilealligator.infinityforreddit.databinding.ItemPostDetailGalleryBinding;
 import ml.docilealligator.infinityforreddit.databinding.ItemPostDetailImageAndGifAutoplayBinding;
 import ml.docilealligator.infinityforreddit.databinding.ItemPostDetailLinkBinding;
@@ -145,15 +144,18 @@ import ml.docilealligator.infinityforreddit.utils.ShortClipHostUtils;
 import ml.docilealligator.infinityforreddit.utils.UserMarkIcon;
 import ml.docilealligator.infinityforreddit.utils.UserTagChip;
 import ml.docilealligator.infinityforreddit.utils.Utils;
-import ml.docilealligator.infinityforreddit.videoautoplay.CacheManager;
-import ml.docilealligator.infinityforreddit.videoautoplay.ExoCreator;
-import ml.docilealligator.infinityforreddit.videoautoplay.ExoPlayerViewHelper;
-import ml.docilealligator.infinityforreddit.videoautoplay.Playable;
-import ml.docilealligator.infinityforreddit.videoautoplay.ToroPlayer;
-import ml.docilealligator.infinityforreddit.videoautoplay.ToroUtil;
-import ml.docilealligator.infinityforreddit.videoautoplay.media.PlaybackInfo;
-import ml.docilealligator.infinityforreddit.videoautoplay.media.VolumeInfo;
-import ml.docilealligator.infinityforreddit.videoautoplay.widget.Container;
+import ml.docilealligator.infinityforreddit.utils.VideoHttpErrorLog;
+import ml.docilealligator.infinityforreddit.video.FetchVideoLinkListener;
+import ml.docilealligator.infinityforreddit.video.RedditDashFallback;
+import ml.docilealligator.infinityforreddit.video.videoautoplay.CacheManager;
+import ml.docilealligator.infinityforreddit.video.videoautoplay.ExoCreator;
+import ml.docilealligator.infinityforreddit.video.videoautoplay.ExoPlayerViewHelper;
+import ml.docilealligator.infinityforreddit.video.videoautoplay.Playable;
+import ml.docilealligator.infinityforreddit.video.videoautoplay.ToroPlayer;
+import ml.docilealligator.infinityforreddit.video.videoautoplay.ToroUtil;
+import ml.docilealligator.infinityforreddit.video.videoautoplay.media.PlaybackInfo;
+import ml.docilealligator.infinityforreddit.video.videoautoplay.media.VolumeInfo;
+import ml.docilealligator.infinityforreddit.video.videoautoplay.widget.Container;
 import okhttp3.OkHttpClient;
 import pl.droidsonroids.gif.GifImageView;
 import retrofit2.Call;
@@ -2433,6 +2435,7 @@ public class PostDetailRecyclerViewAdapterNew extends RecyclerView.Adapter<Recyc
 
                     Intent intent = new Intent(mActivity, CommentActivity.class);
                     intent.putExtra(CommentActivity.EXTRA_PARENT_FULLNAME_KEY, mPost.getFullName());
+                    intent.putExtra(CommentActivity.EXTRA_COMMENT_PARENT_AUTHOR_KEY, mPost.getAuthor());
                     intent.putExtra(CommentActivity.EXTRA_COMMENT_PARENT_TITLE_KEY, mPost.getTitle());
                     intent.putExtra(CommentActivity.EXTRA_COMMENT_PARENT_BODY_MARKDOWN_KEY, mPost.getSelfText());
                     intent.putExtra(CommentActivity.EXTRA_COMMENT_PARENT_BODY_KEY, mPost.getSelfTextPlain());
@@ -2809,7 +2812,9 @@ public class PostDetailRecyclerViewAdapterNew extends RecyclerView.Adapter<Recyc
         }
 
         void bindVideoUri(Uri videoUri) {
-            mediaUri = videoUri;
+            // A Reddit video that has already fallen back to DASH binds to DASH; see
+            // RedditDashFallback.
+            mediaUri = RedditDashFallback.playbackUri(videoUri);
         }
 
         /**
@@ -2855,13 +2860,30 @@ public class PostDetailRecyclerViewAdapterNew extends RecyclerView.Adapter<Recyc
 
             if (mPost == null) return;
             if (mPost.getVideoFallBackDirectUrl() != null) {
-                mediaUri = Uri.parse(mPost.getVideoFallBackDirectUrl());
                 mPost.setVideoDownloadUrl(mPost.getVideoFallBackDirectUrl());
                 mPost.setVideoUrl(mPost.getVideoFallBackDirectUrl());
                 mPost.setLoadedStreamableVideoAlready(true);
-                if (container != null) {
-                    container.onScrollStateChanged(RecyclerView.SCROLL_STATE_IDLE);
-                }
+                switchSource(Uri.parse(mPost.getVideoFallBackDirectUrl()));
+            }
+        }
+
+        /**
+         * Rebinds this row to {@code uri} after its current source failed, and starts it.
+         *
+         * <p>The player that failed is let go here rather than in {@link #bindVideoUri}: a helper
+         * keeps the source it was built for, so without it the switch went on replaying the one
+         * that just failed. bindVideoUri must not do it, since updatePost rebinds this row in
+         * place with a freshly parsed post whose video URL differs in its signature, and the
+         * video playing on it has to survive that. The container is held across the release,
+         * because a released player has no container to ask for the pass that starts the
+         * replacement.
+         */
+        void switchSource(Uri uri) {
+            Container settled = container;
+            release();
+            bindVideoUri(uri);
+            if (settled != null) {
+                settled.onScrollStateChanged(RecyclerView.SCROLL_STATE_IDLE);
             }
         }
 
@@ -3025,7 +3047,17 @@ public class PostDetailRecyclerViewAdapterNew extends RecyclerView.Adapter<Recyc
 
                     @Override
                     public void onPlayerError(@NonNull PlaybackException error) {
+                        VideoHttpErrorLog.log("post detail", error);
                         if (mPost == null) {
+                            return;
+                        }
+
+                        // A Reddit video whose HLS playlist is missing still has its DASH
+                        // manifest. Never offered for DASH itself, so a failure there carries on
+                        // to the direct-URL fallback below.
+                        Uri dashUri = RedditDashFallback.fallbackFor("post detail", mediaUri);
+                        if (dashUri != null) {
+                            switchSource(dashUri);
                             return;
                         }
 

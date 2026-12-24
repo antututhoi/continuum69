@@ -50,6 +50,7 @@
     <string name="comment_filter_preference_activity_label">Comment Filter</string>
     <string name="customize_comment_filter_activity_label">Customize Comment Filter</string>
     <string name="copy_multireddit_activity_label">Copy MultiReddit</string>
+    <string name="mod_mail_activity_label">ModMail</string>
 
     <string name="navigation_drawer_open">Open navigation drawer</string>
     <string name="navigation_drawer_close">Close navigation drawer</string>
@@ -107,6 +108,14 @@
     <string name="action_playback_speed">Playback Speed</string>
     <string name="action_contact_mods">Contact Mods</string>
     <string name="action_more_options">More Options</string>
+    <string name="action_popular_country">Country: %1$s</string>
+    <string name="popular_country_dialog_title">Popular in</string>
+    <string name="popular_country_everywhere">Everywhere</string>
+    <string name="popular_country_unsupported">Choosing a country needs a newer Android System WebView</string>
+    <string name="load_posts_error_popular_country">Could not load Popular for this country.\nTap to retry.</string>
+    <string name="action_popular_country_best_and_hot_only">Country: %1$s (Best and Hot only)</string>
+    <string name="load_posts_error_popular_sign_in">Popular in %1$s needs this account\'s Web login.\nTap to log in.</string>
+    <string name="reddit_web_sign_in_explanation">Reddit only shows Popular by country, with your votes and saves, to its own website. Sign in here as u/%1$s, and continuum will use this sign-in only to load Popular.</string>
     <string name="action_add_to_home_screen">Add to Home screen</string>
     <string name="action_reset_fab_position">Reset FAB position</string>
     <string name="action_download_all_gallery_media">Download All Gallery Media</string>
@@ -117,6 +126,10 @@
     <string name="action_back_content_description">Back</string>
     <string name="action_more_post_options">More Post Options</string>
     <string name="action_open_clipboard_reddit_link">Open Reddit Link in the Clipboard</string>
+    <string name="action_refresh_mod_mail_conversations">Refresh Conversations</string>
+    <string name="action_refresh_mod_mail_messages_in_conversation">Refresh Messages</string>
+    <string name="action_user_mod_action">User Actions</string>
+    <string name="action_view_user_info">View User Info</string>
 
     <string name="parse_json_response_error">Error occurred when parsing the JSON response</string>
     <string name="retrieve_token_error">Error Retrieving the token</string>
@@ -132,6 +145,7 @@
     <string name="oauth_error_login_page">Login failed — Reddit returned an error instead of completing login. Check your client ID and redirect URI in Settings.</string>
     <string name="oauth_error_redirect_uri_unregistered">The redirect URI \"%1$s\" can\'t be received by a browser — no matching handler is registered in this app. Use the WebView login method instead, or set a supported redirect URI in Settings.</string>
     <string name="something_went_wrong">Something went wrong. Try again later.</string>
+    <string name="webview_render_process_gone">The page stopped working</string>
     <string name="access_denied">Access denied</string>
     <string name="parse_user_info_error">Error occurred when parsing the user info</string>
     <string name="no_system_webview_error">Error opening System\'s WebView</string>
@@ -432,6 +446,8 @@
 
     <string name="add_account">Add an account</string>
     <string name="anonymous_account">Anonymous</string>
+    <string name="web_login">Web login</string>
+    <string name="web_log_out">Web log out</string>
     <string name="log_out">Log out</string>
     <string name="press_here_to_login">Press here to login</string>
     <string name="login_first">Login first</string>
@@ -483,6 +499,7 @@
     <string name="label_account">Account</string>
     <string name="label_reddit">Reddit</string>
     <string name="label_post">Post</string>
+    <string name="label_moderation">Moderation</string>
     <string name="label_preferences">Preferences</string>
 
     <string name="account_switched">Account Switched. So all other pages are gone.</string>
@@ -2008,6 +2025,7 @@
     <string name="content_description_hidden">Hidden</string>
     <string name="content_description_saved">Saved</string>
     <string name="content_description_scan_qr_code">Scan QR code</string>
+    <string name="content_description_toolbar_menu_icon">Options</string>
 
     <string name="comment">Comment</string>
     <string name="enable_reply_notifications">Receive reply notifications</string>
@@ -2030,8 +2048,8 @@
     <string name="download_video">Download Video</string>
     <string name="download_all_gallery_images">Download All Gallery Images</string>
 
-    <string name="proxy_http">HTTP</string>
-    <string name="proxy_socks">SOCKS</string>
+    <string name="proxy_http" translatable="false">HTTP</string>
+    <string name="proxy_socks" translatable="false">SOCKS</string>
     <string name="proxy_direct">Direct</string>
 
     <string name="settings_backup_accounts_client_id_title">Backup Accounts and Client ID</string>
@@ -2144,4 +2162,61 @@
     <string name="reminder_time">Reminder time</string>
     <string name="reminder_already_set_for_post">You already have a reminder for this post at this time.</string>
     <string name="reminder_already_set_for_comment">You already have a reminder for this comment at this time.</string>
+
+    <string name="mod_mail">Mod Mail</string>
+    <string name="mod_mail_unread">Unread</string>
+    <string name="mod_mail_recent">Recent</string>
+    <string name="mod_mail_mod">Mod</string>
+    <string name="mod_mail_user">User</string>
+    <string name="refresh_conversation_failed">Cannot refresh the conversation</string>
+    <string name="could_not_load_mod_mail_with_reason">Couldn\'t load mod mail. Reason: %1$s.</string>
+    <string name="mods_only">Mods Only</string>
+    <string name="new_mod_mail_message_hint">Message</string>
+    <string name="mod_mail_reply_as_subreddit">Reply as subreddit</string>
+    <string name="mod_mail_reply_as">Reply as %1$s</string>
+    <string name="could_not_send_message">Could not send message.</string>
+    <string name="could_not_send_message_with_reason">Could not send message. Error: %1$s</string>
+    <string name="mod_action_highlighted_by">Highlighted by %1$s.</string>
+    <string name="mod_action_unhighlighted_by">Unhighlighted by %1$s.</string>
+    <string name="mod_action_archived_by">Archived by %1$s.</string>
+    <string name="mod_action_unarchived_by">Unarchived by %1$s.</string>
+    <string name="mod_action_reported_to_admins_by">Reported to admins by %1$s.</string>
+    <string name="mod_action_muted_by">Muted by %1$s.</string>
+    <string name="mod_action_unmuted_by">Unmuted by %1$s.</string>
+    <string name="mod_action_unknown_action_by">Unknown action by %1$s.</string>
+    <string name="mod_action_unknown_user">unknown user</string>
+    <string name="no_mod_mail">No mod mail.</string>
+    <string name="archive">Archive</string>
+    <string name="unarchive">Unarchive</string>
+    <string name="highlight">Highlight</string>
+    <string name="unhighlight">Unhighlight</string>
+    <string name="read">Read</string>
+    <string name="unread">Unread</string>
+    <string name="archived">Archived</string>
+    <string name="archive_failed">Failed to archive</string>
+    <string name="archive_failed_with_reason">Failed to archive. Error: %1$s</string>
+    <string name="unarchived">Unarchived</string>
+    <string name="unarchive_failed">Failed to unarchive</string>
+    <string name="unarchive_failed_with_reason">Failed to unarchive. Error: %1$s</string>
+    <string name="highlighted">Highlighted</string>
+    <string name="highlight_failed">Failed to highlight</string>
+    <string name="highlight_failed_with_reason">Failed to highlight. Error: %1$s</string>
+    <string name="unhighlighted">Unhighlighted</string>
+    <string name="unhighlight_failed">Failed to unhighlight</string>
+    <string name="unhighlight_failed_with_reason">Failed to unhighlight. Error: %1$s</string>
+    <string name="read_failed">Failed to read</string>
+    <string name="read_failed_with_reason">Failed to read. Error: %1$s</string>
+    <string name="unread_failed">Failed to unread</string>
+    <string name="unread_failed_with_reason">Failed to unread. Error: %1$s</string>
+    <string name="ban">Ban</string>
+    <string name="ban_user">Ban %1$s</string>
+    <string name="ban_reason_hint">Reason</string>
+    <string name="ban_duration_hint">Duration: (0 - 999) days</string>
+    <string name="perma_ban">Permanent Ban</string>
+    <string name="ban_mod_note_hint">Mod note</string>
+    <string name="ban_mod_note_description">Only mods can see this</string>
+    <string name="unban">Unban</string>
+    <string name="mute">Mute</string>
+    <string name="unmute">Unmute</string>
+    <string name="remove_from_approved_users">Remove from approved users</string>
 </resources>

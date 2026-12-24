@@ -23,6 +23,7 @@ import androidx.media3.datasource.cache.CacheDataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.dash.DashMediaSource
 import androidx.media3.exoplayer.hls.HlsMediaSource
 import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
@@ -34,7 +35,10 @@ import ml.docilealligator.infinityforreddit.utils.APIUtils
 import ml.docilealligator.infinityforreddit.utils.MlbUrlUtils
 import ml.docilealligator.infinityforreddit.utils.RedgifsUrlUtils
 import ml.docilealligator.infinityforreddit.utils.SharedPreferencesUtils
-import ml.docilealligator.infinityforreddit.videoautoplay.DurationAwareSeekPlayer
+import ml.docilealligator.infinityforreddit.utils.VideoHttpErrorLog
+import ml.docilealligator.infinityforreddit.video.RedditDashFallback
+import ml.docilealligator.infinityforreddit.video.RefusedPlaylistLoadErrorPolicy
+import ml.docilealligator.infinityforreddit.video.videoautoplay.DurationAwareSeekPlayer
 
 /**
  * A video page (or a GIF served as mp4): its own ExoPlayer, set up the way
@@ -54,6 +58,8 @@ class ShadowboxVideoPageFragment : ShadowboxPageFragment() {
      * settings point at. Redgifs and MLB publish a ladder of separate files rather than a track
      * ladder inside one stream, so for those two the preference can only be honoured by swapping
      * the URL -- the same thing ViewVideoViewModel.dataSavingPlaybackUri does for the full player.
+     * For a Reddit video, the DASH manifest once its HLS playlist has failed (see
+     * [RedditDashFallback]).
      */
     private var playbackUri: Uri = Uri.EMPTY
 
@@ -68,6 +74,24 @@ class ShadowboxVideoPageFragment : ShadowboxPageFragment() {
 
     /** Whether the error overlay is up: the player gave up on every file it had. */
     private var playbackFailed = false
+
+    /**
+     * Set when the player gave up on every file it had while this page was not the one in front:
+     * a neighbour, prepared ahead of the swipe. A page like that keeps its poster instead of
+     * putting the error overlay up, and builds a fresh player when the user lands on it.
+     *
+     * Most of these failures are a connection that dropped for a few seconds. Every page either
+     * side of the one in front loads while it waits, so a dropout fails pages the user has not
+     * reached yet, and the overlay then greeted them on a video that would have played fine.
+     */
+    private var failedOutOfSight = false
+
+    /**
+     * Whether the failure that ended the last player was the connection's -- it could not reach
+     * the host at all -- so a connection coming back is worth another try. A refused file or a
+     * decoder that would not open is not.
+     */
+    private var failedOnConnection = false
 
     /**
      * Where a released player was, so the one built in its place carries on from there rather
@@ -89,10 +113,11 @@ class ShadowboxVideoPageFragment : ShadowboxPageFragment() {
     private var isMute = false
 
     /**
-     * Whether this is the Reddit-hosted HLS stream, which is the only thing here with a track
-     * ladder to choose from and the only one whose first audio track is mono.
+     * Whether this is a Reddit-hosted stream -- the HLS playlist, or the DASH manifest it falls
+     * back to -- which is the only thing here with a track ladder to choose from and the only one
+     * whose first audio track is mono.
      */
-    private var isRedditHls = false
+    private var isRedditStream = false
 
     /** Both track overrides below are chosen from the first track list and not revisited. */
     private var appliedDefaultResolution = false
@@ -174,6 +199,8 @@ class ShadowboxVideoPageFragment : ShadowboxPageFragment() {
     private fun buildPlayer() {
         val binding = _binding ?: return
         playbackFailed = false
+        failedOutOfSight = false
+        failedOnConnection = false
         binding.playbackErrorLinearLayoutShadowboxMediaVideo.visibility = View.GONE
         downgradeFailed = false
         fallbackTried = false
@@ -184,6 +211,9 @@ class ShadowboxVideoPageFragment : ShadowboxPageFragment() {
         this.trackSelector = trackSelector
         val player = ExoPlayer.Builder(host)
             .setTrackSelector(trackSelector)
+            // Its own, not the default: a page buffers while it waits to be swiped to, and at the
+            // default buffer a few waiting pages ran the heap out. See ShadowboxLoadControl.
+            .setLoadControl(ShadowboxLoadControl())
             .setRenderersFactory(DefaultRenderersFactory(host).setEnableDecoderFallback(true))
             .setSeekBackIncrementMs(Constants.VIDEO_SEEK_BACK_INCREMENT_MS)
             .setSeekForwardIncrementMs(Constants.VIDEO_SEEK_FORWARD_INCREMENT_MS)
@@ -191,10 +221,11 @@ class ShadowboxVideoPageFragment : ShadowboxPageFragment() {
         this.player = player
         binding.playerViewShadowboxMediaVideo.player = DurationAwareSeekPlayer(player)
 
-        playbackUri = dataSavingPlaybackUri(uri)
-        // v.redd.it hands out an HLS playlist; everything else the pager plays inline is a plain
-        // mp4 -- the same split MediaSourceBuilder.DEFAULT makes for the feed's autoplay.
-        isRedditHls = Util.inferContentType(playbackUri) == C.CONTENT_TYPE_HLS
+        playbackUri = RedditDashFallback.playbackUri(dataSavingPlaybackUri(uri))
+        // v.redd.it hands out an HLS playlist, or a DASH manifest once that has failed; everything
+        // else the pager plays inline is a plain mp4 -- the same split MediaSourceBuilder.DEFAULT
+        // makes for the feed's autoplay.
+        isRedditStream = isAdaptiveStream(playbackUri)
         player.setMediaSource(buildMediaSource(playbackUri))
 
         player.repeatMode = if (sharedPreferences.getBoolean(SharedPreferencesUtils.LOOP_VIDEO, true)) {
@@ -251,15 +282,23 @@ class ShadowboxVideoPageFragment : ShadowboxPageFragment() {
                     TAG, "onPlayerError: errorCode=" + error.errorCode + " (" +
                         error.errorCodeName + ") uri=" + playbackUri, error
                 )
+                VideoHttpErrorLog.log("shadowbox", error)
                 _binding?.progressBarShadowboxMediaVideo?.visibility = View.INVISIBLE
                 // A downgraded URL is derived rather than confirmed, so it can name a file the
                 // host never transcoded. Walking back up to the posted one keeps a data-saving
-                // 404 from showing an error where the full-size file would have played. Failing
-                // that, the post's direct-URL fallback, the way the feed's row does; failing that
+                // 404 from showing an error where the full-size file would have played. Then a
+                // Reddit video's DASH manifest, for when its HLS playlist is missing. Failing
+                // those, the post's direct-URL fallback, the way the feed's row does; failing that
                 // too, say so -- a page left on its poster with a pause button up looked like a
-                // video that was playing.
-                if (!retryAtPostedQuality() && !retryAtFallbackUrl()) {
-                    showPlaybackError()
+                // video that was playing. Only on the page in front, though: one the user is not
+                // looking at holds its failure until they land on it; see failedOutOfSight.
+                if (!retryAtPostedQuality() && !retryAtDash() && !retryAtFallbackUrl()) {
+                    failedOnConnection = isConnectionFailure(error)
+                    if (pageActive) {
+                        showPlaybackError()
+                    } else {
+                        holdFailureOutOfSight()
+                    }
                 }
             }
         }
@@ -299,6 +338,8 @@ class ShadowboxVideoPageFragment : ShadowboxPageFragment() {
     }
 
     override fun releaseMedia() {
+        // Also how a page that was never revealed, or was already let go, is left alone: the host
+        // calls this on every page change for every page out of reach, not only once.
         if (player == null) {
             return
         }
@@ -367,11 +408,22 @@ class ShadowboxVideoPageFragment : ShadowboxPageFragment() {
             .setCache(simpleCache)
             .setUpstreamDataSourceFactory(OkHttpDataSource.Factory(okHttpClient).setUserAgent(APIUtils.USER_AGENT))
         val mediaItem = MediaItem.fromUri(source)
-        return if (Util.inferContentType(source) == C.CONTENT_TYPE_HLS) {
-            HlsMediaSource.Factory(dataSourceFactory).createMediaSource(mediaItem)
-        } else {
-            ProgressiveMediaSource.Factory(dataSourceFactory).createMediaSource(mediaItem)
+        // A refused playlist fails at once rather than after three retries, so the DASH retry
+        // starts without a wait; see RefusedPlaylistLoadErrorPolicy.
+        return when (Util.inferContentType(source)) {
+            C.CONTENT_TYPE_HLS -> HlsMediaSource.Factory(dataSourceFactory)
+                .setLoadErrorHandlingPolicy(RefusedPlaylistLoadErrorPolicy())
+                .createMediaSource(mediaItem)
+            C.CONTENT_TYPE_DASH -> DashMediaSource.Factory(dataSourceFactory)
+                .setLoadErrorHandlingPolicy(RefusedPlaylistLoadErrorPolicy())
+                .createMediaSource(mediaItem)
+            else -> ProgressiveMediaSource.Factory(dataSourceFactory).createMediaSource(mediaItem)
         }
+    }
+
+    private fun isAdaptiveStream(source: Uri): Boolean {
+        val type = Util.inferContentType(source)
+        return type == C.CONTENT_TYPE_HLS || type == C.CONTENT_TYPE_DASH
     }
 
     /**
@@ -422,7 +474,7 @@ class ShadowboxVideoPageFragment : ShadowboxPageFragment() {
      */
     private fun applyDefaultResolution(tracks: Tracks) {
         val player = player ?: return
-        if (appliedDefaultResolution || !isRedditHls) {
+        if (appliedDefaultResolution || !isRedditStream) {
             return
         }
         appliedDefaultResolution = true
@@ -475,13 +527,13 @@ class ShadowboxVideoPageFragment : ShadowboxPageFragment() {
     }
 
     /**
-     * Reddit video HLS usually carries two audio tracks, the first of them mono; ViewVideoActivity
+     * A Reddit video usually carries two audio tracks, the first of them mono; ViewVideoActivity
      * picks the second for that reason, and without the same override this page plays a Reddit
      * video in mono where the full player has it in stereo.
      */
     private fun applyStereoAudioTrack(tracks: Tracks) {
         val trackSelector = trackSelector ?: return
-        if (appliedStereoAudioTrack || !isRedditHls) {
+        if (appliedStereoAudioTrack || !isRedditStream) {
             return
         }
         for (group in tracks.groups) {
@@ -540,6 +592,16 @@ class ShadowboxVideoPageFragment : ShadowboxPageFragment() {
     }
 
     /**
+     * Re-prepares on a Reddit video's DASH manifest after its HLS playlist failed. Returns whether
+     * it did. Never offered for a DASH URI, so this happens once per player, and the video is
+     * remembered so a retry from the error overlay starts on DASH too.
+     */
+    private fun retryAtDash(): Boolean {
+        val dashUri = RedditDashFallback.fallbackFor("shadowbox", playbackUri) ?: return false
+        return prepareAgain(dashUri)
+    }
+
+    /**
      * Re-prepares on the post's direct-URL fallback, once, after the posted file failed. Returns
      * whether it did. The post itself is left alone: the feed's row rewrites the post's video URL
      * when it does this, but these pages share Post objects with the feed, and what the full
@@ -561,7 +623,7 @@ class ShadowboxVideoPageFragment : ShadowboxPageFragment() {
     private fun prepareAgain(source: Uri): Boolean {
         val player = player ?: return false
         playbackUri = source
-        isRedditHls = Util.inferContentType(source) == C.CONTENT_TYPE_HLS
+        isRedditStream = isAdaptiveStream(source)
         player.setMediaSource(buildMediaSource(source))
         player.prepare()
         return true
@@ -580,6 +642,42 @@ class ShadowboxVideoPageFragment : ShadowboxPageFragment() {
         posterHidden = true
         binding.playbackErrorLinearLayoutShadowboxMediaVideo.visibility = View.VISIBLE
         updatePlayButton()
+    }
+
+    /**
+     * What a page the user is not looking at does once its player has given up: the poster goes
+     * back over whatever the surface was left showing, and the failure waits for the user to land
+     * here, when [onPageActive] tries again. See [failedOutOfSight].
+     */
+    private fun holdFailureOutOfSight() {
+        failedOutOfSight = true
+        showPoster()
+        updatePlayButton()
+    }
+
+    /** Whether [error] is the device failing to reach the host, rather than the host answering. */
+    private fun isConnectionFailure(error: PlaybackException): Boolean =
+        error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED ||
+            error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT
+
+    /**
+     * A fresh player in place of one that gave up, without the user asking for it: the user
+     * landed on the page, or the connection came back. Unlike [retryPlayback] it is no request to
+     * watch, so the autoplay rule still decides whether the video starts. Returns whether it
+     * built one.
+     *
+     * A page whose player [releaseMedia] has already let go is left to [restoreMedia], which
+     * builds a fresh one anyway; building here too would put two players on the page.
+     */
+    private fun retryAfterFailure(reason: String): Boolean {
+        if (player == null || !(playbackFailed || failedOutOfSight)) {
+            return false
+        }
+        Log.i(TAG, "Retrying after the player gave up ($reason): $uri")
+        releasePlayer()
+        showPoster()
+        buildPlayer()
+        return true
     }
 
     /**
@@ -657,7 +755,18 @@ class ShadowboxVideoPageFragment : ShadowboxPageFragment() {
         // Autoplay off means the page comes up paused behind the play button. A video the user
         // started and then swiped away from comes back paused too, at the frame it stopped on.
         pageActive = true
+        // A page that gave up -- out of sight, or in front before the user swiped away -- gets a
+        // fresh player now that it is being looked at; buildPlayer applies the playback rule.
+        if (retryAfterFailure("page shown")) {
+            return
+        }
         applyPlayback()
+    }
+
+    override fun onConnectionRestored() {
+        if (failedOnConnection) {
+            retryAfterFailure("connection back")
+        }
     }
 
     override fun pausePlayback() {

@@ -16,10 +16,10 @@ import java.util.List;
 import java.util.Set;
 import java.util.concurrent.Executor;
 import ml.docilealligator.infinityforreddit.Constants;
-import ml.docilealligator.infinityforreddit.RedditDataRoomDatabase;
 import ml.docilealligator.infinityforreddit.RedditError;
 import ml.docilealligator.infinityforreddit.account.Account;
 import ml.docilealligator.infinityforreddit.apis.RedditAPI;
+import ml.docilealligator.infinityforreddit.database.RedditDataRoomDatabase;
 import ml.docilealligator.infinityforreddit.postfilter.PostFilter;
 import ml.docilealligator.infinityforreddit.readpost.ReadPostsListInterface;
 import ml.docilealligator.infinityforreddit.thing.SortType;
@@ -165,6 +165,18 @@ public class PostPagingSource extends ListenableFuturePagingSource<String, Post>
      */
     @Nullable
     private volatile RefreshPrewarmer<Post> refreshPrewarmer;
+
+    /**
+     * The country r/popular is narrowed to, and what fetches it; see {@link #setPopularGeoFilter}.
+     * Both null on every other feed, and on r/popular when it shows Everywhere.
+     *
+     * <p>Set from the main thread before the source serves a load, read on the paging executor,
+     * hence volatile.
+     */
+    @Nullable
+    private volatile PopularGeoFetcher popularGeoFetcher;
+    @Nullable
+    private volatile String popularGeoFilter;
 
     /**
      * How many further pages one load may pull while every page so far has come back with nothing
@@ -399,6 +411,15 @@ public class PostPagingSource extends ListenableFuturePagingSource<String, Post>
 
     void setRefreshPrewarmer(@Nullable RefreshPrewarmer<Post> refreshPrewarmer) {
         this.refreshPrewarmer = refreshPrewarmer;
+    }
+
+    /**
+     * Narrow r/popular to {@code geoFilter}'s country, fetched through {@code fetcher}; a null
+     * {@code geoFilter} is Everywhere, the ordinary listing. Ignored by every feed but r/popular.
+     */
+    void setPopularGeoFilter(@Nullable PopularGeoFetcher fetcher, @Nullable String geoFilter) {
+        this.popularGeoFetcher = fetcher;
+        this.popularGeoFilter = geoFilter;
     }
 
     /**
@@ -709,6 +730,17 @@ public class PostPagingSource extends ListenableFuturePagingSource<String, Post>
     }
 
     private ListenableFuture<Response<String>> fetchSubredditPosts(LoadParams<String> loadParams, RedditAPI api, int limit) {
+        PopularGeoFetcher geoFetcher = popularGeoFetcher;
+        String geoFilter = popularGeoFilter;
+        if (geoFetcher != null && geoFilter != null && Constants.isPopular(subredditOrUserName)
+                && PopularGeoFilter.appliesTo(sortType.getType())) {
+            // A country goes out with Reddit's website token, the only token Reddit narrows
+            // r/popular for (issue #510): the account's own reddit.com sign-in, so its votes and
+            // saves come back, or a logged-out visitor's for the anonymous account. Sorts Reddit
+            // does not narrow go out the ordinary way below.
+            return geoFetcher.fetchAsync(accountName, sortType.getType(), sortType.getTime(),
+                    loadParams.getKey(), limit, geoFilter);
+        }
         // r/ContinuumAll is a name the app gives r/all's listing so a post filter can target it on
         // its own. Only the API path is rewritten; everything else keeps the ContinuumAll identity.
         String apiName = Constants.apiSubredditName(subredditOrUserName);

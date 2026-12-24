@@ -2,7 +2,6 @@
 <androidx.coordinatorlayout.widget.CoordinatorLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
-    android:id="@+id/comment_coordinator_layout"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     tools:application=".CommentActivity">
@@ -40,6 +39,17 @@
                 android:layout_height="match_parent"
                 android:paddingTop="16dp"
                 android:orientation="vertical">
+
+                <TextView
+                    android:id="@+id/comment_parent_author_text_view"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginHorizontal="16dp"
+                    android:layout_marginBottom="8dp"
+                    android:background="?attr/selectableItemBackground"
+                    android:textSize="?attr/font_default"
+                    android:fontFamily="?attr/font_family"
+                    android:visibility="gone" />
 
                 <TextView
                     android:id="@+id/comment_parent_title_text_view"
