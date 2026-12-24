@@ -70,7 +70,8 @@ public final class Mod69Modern {
     /** {@code background} with a little of {@code textColor} mixed in, not see-through. */
     @ColorInt
     public static int lift(@ColorInt int background, @ColorInt int textColor, float amount) {
-        return ColorUtils.blendARGB(background | 0xFF000000, textColor | 0xFF000000, amount);
+        // rounding can leave 254 of 255, which the contrast check refuses
+        return ColorUtils.blendARGB(background | 0xFF000000, textColor | 0xFF000000, amount) | 0xFF000000;
     }
 
     // ---- shapes -----------------------------------------------------------------------------------
