@@ -17,8 +17,8 @@ adb shell monkey -p $PKG -c android.intent.category.LAUNCHER 1 >/dev/null; sleep
 tap "Wait"; tap "^Got it|^Dismiss|^Close"; shot main
 adb shell input tap 71 209; sleep 2; shot drawer
 adb shell input swipe 500 1900 500 500 200; sleep 2; shot drawer2
-adb shell input swipe 500 1900 500 500 200; sleep 1; tap "^Settings"; shot settings
-tap "69 ?mod|69-"; shot mod69
+adb shell input swipe 500 1900 500 500 200; sleep 1; adb shell input tap 256 2264; sleep 4; shot settings
+tap "69 (mod|set)"; shot mod69
 adb shell input swipe 500 1900 500 600 200; sleep 2; shot mod69b
 adb shell input keyevent 4; sleep 2; tap "Interface"; shot interface
 adb shell input keyevent 4; sleep 2; tap "Theme"; shot theme; tap "Material You"; sleep 5; shot you
